@@ -126,6 +126,24 @@ Diferenças honestas da versão sem servidor (avisadas também na tela):
 Sem segredos, sem chave de API, sem dados pessoais. Câmera/TV pode
 sair do ar — o programa avisa e oferece a próxima.
 
+## Modos de Uso, abas guardadas e sincronização (21/12/2026)
+
+- **Modos de Uso** no topo (atalhos 1 a 5): 📡 Monitoramento,
+  📺 TV / Wall, 📊 Análise, 🎙️ Comunicação e 📍 Local. Um toque
+  reconfigura módulos, fontes e ritmo de busca, densidade, layout,
+  voz, alertas e grade de câmeras. O modo fica guardado neste
+  aparelho (`radar_modo`) e volta ao abrir; em ⚙️ Módulos dá para
+  personalizar os módulos de cada modo.
+- **Abas guardadas neste aparelho** (`radar_abas_v1`): cada aba lembra
+  janelas/posições, modo, região, filtros, grade, mapa e país. Fixar,
+  duplicar, fechar (histórico), reordenar e renomear na barra da aba.
+  Abas locais **não sincronizam sozinhas**.
+- **🔄 Sincronizar aparelhos** (sem conta): exportar/importar arquivo
+  JSON, link privado, WebDAV manual seu, WebRTC direto por código/QR
+  ou sala no seu Firebase (config colada só no aparelho, sala de 6
+  caracteres apagada ao conectar), TURN próprio opcional com guia
+  Coturn/Docker. WebRTC/Firebase/TURN só ligam quando você clica.
+
 ## Publicar / atualizar no GitHub Pages
 
 1. Suba estes arquivos para a raiz do repositório
