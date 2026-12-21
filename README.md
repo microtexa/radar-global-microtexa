@@ -1,9 +1,21 @@
-# Radar Global Microtexa
+# Radar Global Microtexa — programa completo
 
-Mapa de acontecimentos do mundo num programa só: terremotos, fogo,
-tempestades e vulcões no mapa, notícias, TVs ao vivo (Brasil, mundo e
-esporte), canais abertos, câmeras públicas, rádios do mundo e leitura
-das manchetes em voz alta.
+O Radar inteiro num link só, igual ao programa original: **globo Matrix
+verde 3D + mapa 2D** com zoom e pontos clicáveis com ficha lateral,
+menus suspensos, camadas com caixas de seleção, **país clicável**
+(manchetes, TVs, rádios, índices e comunicar), **jornal local de cada
+país** (país, estado/região e cidade/bairro — inclusive o Diarinho de
+Itajaí), notícias do mundo, natureza em camadas, **câmeras públicas**
+com grade estilo Intelbras e câmeras do lugar clicado, **TVs ao vivo**
+por país com player Anterior/−10s/Continuar/+10s/Próximo e tela cheia
+total, **rádios FM** por país/cidade, **rádio comunicadores** com
+frequências PX (80 canais), amador, marinha e aviação e canais por
+país com voz e chat que vira voz, mercados, índice de instabilidade e
+índice de tudo por país, voos, sinais (aviões, ISS, satélites, GPS,
+quedas de internet), vigília, **ciberataque com linhas** no globo,
+mapa da violência, resumo, meu monitoramento, janelas arrastáveis
+estilo Windows, voz lendo, botão de bloquear/desbloquear o microfone,
+**Modo TV** e **Aparelhos**.
 
 **Funciona em tudo, pelo navegador, sem loja e sem instalar nada
 obrigatório:** TV, tablet, PC Linux, PC Windows, celular Android e
@@ -12,14 +24,12 @@ aparelho e ele abre em tela cheia, com ícone próprio.
 
 ## Como abrir
 
-Depois de publicar no GitHub Pages (passo a passo no fim), o endereço é:
-
 ```
 https://microtexa.github.io/radar-global-microtexa/
 ```
 
-Abra esse endereço no navegador de qualquer aparelho. Pronto — já está
-funcionando. Para virar aplicativo com ícone:
+Abra esse endereço no navegador de qualquer aparelho. Para virar
+aplicativo com ícone:
 
 ### 📺 TV (Smart TV, Android TV, Google TV, Fire TV)
 1. Abra o **navegador da TV** e entre no endereço acima.
@@ -45,8 +55,6 @@ funcionando. Para virar aplicativo com ícone:
 ### 💊 Tablet (Android ou iPad)
 - Android: Chrome → **⋮ → Instalar aplicativo**.
 - iPad: Safari → **Compartilhar → Adicionar à Tela de Início**.
-- Deitado, o tablet mostra o mapa grande com a ficha do ponto ao lado,
-  igual ao PC.
 
 ### 🐧 PC Linux
 1. Abra no **Chrome, Chromium, Brave ou Edge**.
@@ -63,56 +71,69 @@ funcionando. Para virar aplicativo com ícone:
 3. Vira programa com ícone na área de trabalho e no menu Iniciar —
    sem passar pela Microsoft Store.
 
-## O que tem dentro
+## Como funciona sem servidor
 
-- **🌍 Mapa do mundo** estilo Matrix: arraste para mover, pinça/roda/
-  botões +/− para ampliar, toque num ponto e a ficha abre **do lado**,
-  sem cobrir o mundo. Pontos: terremotos (USGS), fogo, tempestades,
-  vulcões e enchentes (NASA EONET) e câmeras públicas.
-- **📰 Notícias** do mundo via GDELT (português, inglês ou espanhol,
-  com busca por assunto) e botão **🔊 Ouvir manchetes** com a voz do
-  aparelho.
-- **📺 TVs ao vivo**: Jovem Pan News, CNN Brasil, SBT News, Sky News,
-  Al Jazeera, DW, France 24, Euronews, TRT World e esporte (CazéTV,
-  ESPN, TNT Sports, Sky Sports) — abrem dentro do programa, com
-  **⏮ anterior / ⏭ próximo** e **⛶ tela cheia total**. Mais os
-  **canais abertos do Brasil** da lista pública iptv-org, com busca.
-- **📷 Câmeras públicas** ao vivo (só câmeras públicas dos donos no
-  YouTube, conferidas uma a uma — nunca câmera privada), com busca por
-  lugar, anterior/próxima e tela cheia.
-- **📻 Rádios** do Brasil e do mundo (radio-browser), com busca.
-- **🌋 Natureza**: lista de terremotos e eventos naturais de agora;
-  tocar num item mostra no mapa.
-- **📱 Aparelhos**: o guia de instalação de cada aparelho, dentro do
-  próprio programa — ele reconhece onde você está.
+Esta versão roda **inteira no navegador**: as mesmas buscas do
+programa original acontecem direto no aparelho, nas fontes públicas
+gratuitas abaixo. Favoritos, abas, anotações, grade de câmeras e
+preferências ficam guardados **neste aparelho**.
+
+Diferenças honestas da versão sem servidor (avisadas também na tela):
+
+- **Voz que lê:** voz pt-BR do navegador (Google Tradutor), com a voz
+  do próprio aparelho de reserva — em vez da voz natural gerada no
+  servidor.
+- **Apertar-e-falar e chat do rádio comunicadores:** ficam **neste
+  aparelho** (sem servidor não há como falar com outro aparelho).
+  Frequências explicadas, escuta pública (WebSDR/KiwiSDR/LiveATC),
+  chat que vira voz, transcrição e o botão do microfone continuam
+  iguais. Como no programa original: **não transmite em frequência de
+  rádio de verdade** e não capta comunicação privada.
+- **Resumo mundial:** montado direto das manchetes reais buscadas,
+  com a fonte de cada uma (sem IA).
+- Algumas fontes não deixam o navegador ler a resposta (CORS). Nesses
+  casos a leitura passa por conversores públicos gratuitos
+  (corsproxy.site devolve o arquivo inteiro; rss2json e allorigins de reserva); se nem assim
+  responder, a fonte entra como **falha honesta** na tela e o resto do
+  radar continua — nada é inventado.
+- O catálogo de câmeras públicas por país (só transmissões públicas
+  do YouTube, conferidas abrindo; nunca câmera de IP cru/privada) vai
+  embutido no arquivo, conferido em 2026-12-21 a partir do
+  camlist.net.
 
 ## Fontes (públicas, gratuitas, sem chave)
 
 | O quê | Fonte |
 |---|---|
-| Terremotos | [USGS](https://earthquake.usgs.gov/) |
-| Fogo, tempestades, vulcões, enchentes | [NASA EONET](https://eonet.gsfc.nasa.gov/) |
-| Notícias | [GDELT](https://www.gdeltproject.org/) |
-| Canais abertos | [iptv-org](https://iptv-org.github.io/) |
-| Rádios | [radio-browser](https://www.radio-browser.info/) |
-| TVs e câmeras ao vivo | transmissões públicas dos donos no YouTube |
+| Notícias do mundo e ciber | BBC, Al Jazeera, DW Brasil, Google Notícias, BleepingComputer, The Hacker News, CISA, CERT.br, Good News Network |
+| Jornal local de cada país | Google Notícias na edição do país + GDELT |
+| Terremotos / natureza | USGS, NASA EONET, GDACS, ECDC |
+| Vento, rios, qualidade do ar | Open-Meteo |
+| Mercados | Yahoo Finance |
+| Atrasos de voos (EUA) | FAA NAS Status |
+| Aviões / ISS / satélites | OpenSky, wheretheiss.at, CelesTrak |
+| GPS, quedas de internet, ameaças | gpsjam.org, IODA, CISA KEV |
+| Clima espacial / ciclones | NOAA SWPC, NOAA/NHC |
+| TVs abertas por país/categoria | iptv-org |
+| Rádios FM do mundo | radio-browser |
+| Câmeras públicas | YouTube (donos) via camlist.net, conferidas |
+| Índices do país | Banco Mundial |
+| Cabos submarinos | TeleGeography Submarine Cable Map |
+| Lançamentos espaciais | Launch Library 2 |
+| Mercados de previsão | Manifold Markets (dinheiro fictício) |
+| Ficha do avião | adsbdb.com |
 
-Sem segredos, sem chave de API, sem dados pessoais: o programa busca
-tudo direto do navegador de quem abre. Câmera/TV pode sair do ar —
-nesse caso o programa avisa e oferece a próxima ou o link do canal.
+Sem segredos, sem chave de API, sem dados pessoais. Câmera/TV pode
+sair do ar — o programa avisa e oferece a próxima.
 
-> Esta é a **versão aberta** do Radar. A versão completa — globo 3D
-> Matrix, país clicável com manchetes/TVs/rádios de cada país, jornal
-> local, mercados, aviões e satélites ao vivo, voz natural e rádio
-> comunicadores — roda no Muse, onde ela nasceu.
-
-## Publicar no GitHub Pages
+## Publicar / atualizar no GitHub Pages
 
 1. Suba estes arquivos para a raiz do repositório
    `microtexa/radar-global-microtexa`:
    `index.html`, `manifest.webmanifest`, `sw.js`, `icon-192.png`,
    `icon-512.png`, `icon-maskable-512.png`, `apple-touch-icon.png`,
-   `README.md`.
+   `README.md` (a pasta `src/` é o código-fonte da montagem; pode
+   subir junto ou não — o programa é o `index.html`).
 2. No GitHub: **Settings → Pages → Build and deployment → Source:
    Deploy from a branch → Branch: `main` / `(root)` → Save**.
 3. Espere 1–2 minutos e abra
@@ -124,9 +145,11 @@ precisam do endereço `https://` (GitHub Pages).
 
 ## Arquivos
 
-- `index.html` — o programa inteiro (mapa, fronteiras e catálogo de
-  câmeras embutidos; dados ao vivo vêm das fontes acima).
+- `index.html` — o programa completo inteiro (globo, mapa, fronteiras,
+  catálogos e lógica embutidos; dados ao vivo vêm das fontes acima).
 - `manifest.webmanifest` + ícones — instalação como aplicativo (PWA)
   em Android, iPhone/iPad, Linux, Windows e TV.
 - `sw.js` — service worker: guarda só a casca do programa para abrir
   rápido; dado ao vivo nunca vem de cache velho.
+- `src/` — código-fonte da montagem desta versão aberta
+  (`bun src/build.mjs` remonta o `index.html` a partir do programa).

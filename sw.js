@@ -3,7 +3,7 @@
 // rápido e instalado em qualquer aparelho. Os dados ao vivo
 // (notícias, natureza, rádios, TVs) sempre vêm da rede — nunca de
 // cache velho. Sem segredos, sem dados pessoais.
-const CACHE = "radar-microtexa-v1";
+const CACHE = "radar-microtexa-v2-completo";
 const SHELL = [
   ".",
   "index.html",
