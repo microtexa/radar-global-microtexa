@@ -1,4 +1,7 @@
-# Microtexa Radar Android 1.7.0
+# Microtexa Radar Android 1.8.0
+
+## Navegação por ícones
+No painel do país, os ícones representam TV, rádios, comunicador, índices, notícias, trânsito e câmeras. A borda verde indica seleção e a amarela mostra o foco do controle.
 
 ## C-Rádio no Android (18+)
 Instale o APK 1.7. No Rádio, abra C-Rádio e escolha seu apelido. O aplicativo lê no próprio aparelho as contagens exibidas pela lista oficial e ordena os atalhos por ocupação. Toque no canal para participar. SCAN reabre a lista. Voltar encerra a sessão externa. O microfone depende de autorização. A contagem pode incluir sua conexão e depende da interface do serviço. Na web e TV, toque no número do canal na página incorporada para consultar a lista original. As redes permanecem separadas.
@@ -25,4 +28,4 @@ Em Londres, imagens viárias são fornecidas por Transport for London (Powered b
 
 O arquivo HTML completo está no APK em assets/radar.html. Para extraí-lo, execute `unzip -p Microtexa-Radar.apk assets/radar.html > radar.html`. O diretório android contém a atividade e o manifesto. Use o SDK 35 e empacote radar.html nos assets. Para lançar uma versão, aumente CONTENT e versionCode. Aumente ENGINE se as alterações exigirem um novo aplicativo nativo. Assine o APK com a chave original mantida fora do repositório.
 
-Para gerar versao.txt, use Manifest.java com Java 21 em um diretório privado contendo o keystore test.p12, alias radio e a senha na variável de ambiente KPASS. Execute `java Manifest.java Microtexa-Radar.apk 9 5 > versao.txt`, substituindo os números pela edição e pela versão nativa mínima. Publique o APK e o manifesto juntos. Nunca publique o keystore nem sua senha.
+Para gerar versao.txt, use Manifest.java com Java 21 em um diretório privado contendo o keystore test.p12, alias radio e a senha na variável de ambiente KPASS. Execute `java Manifest.java Microtexa-Radar.apk 10 5 > versao.txt`, substituindo os números pela edição e pela versão nativa mínima. Publique o APK e o manifesto juntos. Nunca publique o keystore nem sua senha.

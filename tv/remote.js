@@ -139,7 +139,7 @@ function move(f,k,box){
  if(sign<0&&group.id==='tvChecks'){aim(by('applyLayers'));return}
  if(sign>0){aim(set[set.length-1]);return}
  }}
- if(group?.id==='tabs'&&vert&&sign<0&&Array.from(group.children).indexOf(f)<3){aim(by('close'));return}
+ if(group?.id==='tabs'&&vert&&sign<0&&f.offsetTop===group.firstElementChild.offsetTop){aim(by('close'));return}
  if(by('tvGrid')&&box===by('mxmodal')&&k==='ArrowDown'&&['allOn','allOff'].includes(f.id)){aim(by('tvChecks').firstChild);return}
  const r=f.getBoundingClientRect();let best=null,dist=Infinity
  for(const b of nodes(box)){

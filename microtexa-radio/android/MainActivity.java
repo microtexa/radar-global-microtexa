@@ -17,9 +17,9 @@ public class MainActivity extends Activity {
  boolean local(String url){return (ORIGIN+"/").equals(url)||ORIGIN.equals(url);}
  boolean granted(String p){return checkSelfPermission(p)==PackageManager.PERMISSION_GRANTED;}
 
- static final int CONTENT=9,ENGINE=5;
+ static final int CONTENT=10,ENGINE=5;
  static final String BASE="https://raw.githubusercontent.com/microtexa/radar-global-microtexa/main/microtexa-radio/";
- volatile String status="Versão integrada 1.7.0";
+ volatile String status="Versão integrada 1.8.0";
  static final java.util.concurrent.atomic.AtomicBoolean running=new java.util.concurrent.atomic.AtomicBoolean();
  int used;
  File edition(int n){return new File(getFilesDir(),"radar-"+n+".html");}
@@ -102,7 +102,7 @@ public class MainActivity extends Activity {
  sig.initVerify(java.security.cert.CertificateFactory.getInstance("X.509").generateCertificate(new ByteArrayInputStream(crt)));
  sig.update((lines[0]+"\n"+lines[1]+"\n"+lines[2]).getBytes("UTF-8"));
  if(!sig.verify(android.util.Base64.decode(lines[3],2)))throw new IOException();
- if(manual&&n<=CONTENT){status="Seu aplicativo já está atualizado • 1.7.0";return;}
+ if(manual&&n<=CONTENT){status="Seu aplicativo já está atualizado • 1.8.0";return;}
  if(manual&&n<saved())throw new IOException();
  if(!manual&&minimum>ENGINE){status="Há uma atualização do aplicativo. Toque em Atualizar aplicativo para instalar.";return;}
  if(!manual&&n<=saved()){status=saved()>used?"Atualizado. Feche e abra o aplicativo.":"Tudo atualizado • edição "+used;return;}
