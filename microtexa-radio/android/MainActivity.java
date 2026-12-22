@@ -17,9 +17,9 @@ public class MainActivity extends Activity {
  boolean local(String url){return (ORIGIN+"/").equals(url)||ORIGIN.equals(url);}
  boolean granted(String p){return checkSelfPermission(p)==PackageManager.PERMISSION_GRANTED;}
 
- static final int CONTENT=6,ENGINE=4;
+ static final int CONTENT=7,ENGINE=4;
  static final String BASE="https://raw.githubusercontent.com/microtexa/radar-global-microtexa/main/microtexa-radio/";
- volatile String status="Versão integrada 1.4.1";
+ volatile String status="Versão integrada 1.5.0";
  static final java.util.concurrent.atomic.AtomicBoolean running=new java.util.concurrent.atomic.AtomicBoolean();
  int used;
  File edition(int n){return new File(getFilesDir(),"radar-"+n+".html");}
@@ -119,7 +119,9 @@ public class MainActivity extends Activity {
  if(android.os.Build.VERSION.SDK_INT>=30){
  browser.setOnApplyWindowInsetsListener((v,insets)->{
  android.graphics.Insets b=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());v.setPadding(b.left,b.top,b.right,b.bottom);return insets;});}
- WebSettings s=browser.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setGeolocationEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setMediaPlaybackRequiresUserGesture(false);s.setSupportZoom(false);
+ WebSettings s=browser.getSettings();
+ if((getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_TYPE_MASK)==android.content.res.Configuration.UI_MODE_TYPE_TELEVISION||getPackageManager().hasSystemFeature("android.software.leanback"))s.setUserAgentString(s.getUserAgentString()+" SmartTV");
+ s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setGeolocationEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setMediaPlaybackRequiresUserGesture(false);s.setSupportZoom(false);
  browser.setWebViewClient(new WebViewClient(){
  public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest req){
  String route=req.getUrl().toString();
@@ -193,7 +195,7 @@ public class MainActivity extends Activity {
  if(code==20&&geo!=null){geo.invoke(origin,granted(Manifest.permission.ACCESS_COARSE_LOCATION),false);geo=null;}
  }
  void exitFull(){if(full==null)return;((ViewGroup)full.getParent()).removeView(full);full=null;browser.setVisibility(View.VISIBLE);callback.onCustomViewHidden();}
- public void onBackPressed(){if(full!=null){exitFull();return;}browser.evaluateJavascript("document.getElementById('mxmodal')?(document.getElementById('undoLayers').click(),true):document.body.classList.contains('opened')?(document.getElementById('close').click(),true):false",v->{if(!"true".equals(v))finish();});}
+ public void onBackPressed(){if(full!=null){exitFull();return;}browser.evaluateJavascript("window.mxTVBack?window.mxTVBack():document.getElementById('mxmodal')?(document.getElementById('undoLayers').click(),true):document.body.classList.contains('opened')?(document.getElementById('close').click(),true):false",v->{if(!"true".equals(v))finish();});}
  protected void onPause(){browser.evaluateJavascript("document.querySelectorAll('iframe').forEach(f=>{try{f.contentWindow.dispatchEvent(new Event('blur'))}catch(e){}});document.querySelectorAll('video,audio').forEach(v=>v.pause())",null);browser.onPause();super.onPause();}
  protected void onResume(){super.onResume();browser.onResume();}
  protected void onDestroy(){if(articleDialog!=null)articleDialog.dismiss();if(speaker!=null){speaker.stop();speaker.shutdown();}browser.destroy();super.onDestroy();}
