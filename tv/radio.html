@@ -22,8 +22,8 @@
  <div id="dock"><div id="scanPanel">
  <div class="bar"><b id="people">SCAN mundial</b><span id="stamp"></span></div>
  <div id="users"></div><p id="hint"></p><div id="legacy"></div></div></div>
- <button id="outside">C-Rádio · outra rede · 18+ ↗</button>
- <div id="directory" hidden><button id="return">← Fechar C-Rádio</button><p>Lista e canais do próprio C-Rádio. A voz do Microtexa fica no canal 19. Para falar na outra rede ou se a página não abrir, use o navegador.</p><a href="https://cbradio.pages.dev/" target="_blank" rel="noopener noreferrer">Abrir C-Rádio no navegador ↗</a><div id="ext"></div></div>
+ <p>Rede externa • Ao abrir, o C-Rádio conecta você à lista pública de canais. Escolha um apelido para participar.</p><button id="outside">C-Rádio · canais online · 18+</button>
+ <div id="directory" hidden><button id="return">← Fechar C-Rádio</button><p>Escolha seu apelido e toque no número do canal no topo do C-Rádio. Veja o total online e toque no nome do canal para entrar. Para falar na outra rede ou se a página não abrir, use o navegador.</p><a href="https://cbradio.pages.dev/" target="_blank" rel="noopener noreferrer">Abrir C-Rádio no navegador ↗</a><div id="ext"></div></div>
  </aside></div><details id="atlas" hidden><summary>Mapa • Itajaí e minha posição</summary><button id="gps">Minha posição</button><p id="locationinfo">Localização opcional. Ela não é enviada ao canal.</p><div id="osm"></div></details></main><script>(()=>{window.MX_BASE='https://microtexa-radio-mundial.refreshingcoral1.chatgpt.site';window.MX_SHARE='https://microtexa.github.io/radar-global-microtexa/tv/radio.html';const codes=["AW", "AF", "AO", "AI", "AX", "AL", "AD", "AE", "AR", "AM", "AS", "AQ", "TF", "AG", "AU", "AT", "AZ", "BI", "BE", "BJ", "BQ", "BF", "BD", "BG", "BH", "BS", "BA", "BL", "BY", "BZ", "BM", "BO", "BR", "BB", "BN", "BT", "BV", "BW", "CF", "CA", "CC", "CH", "CL", "CN", "CI", "CM", "CD", "CG", "CK", "CO", "KM", "CV", "CR", "CU", "CW", "CX", "KY", "CY", "CZ", "DE", "DJ", "DM", "DK", "DO", "DZ", "EC", "EG", "ER", "EH", "ES", "EE", "ET", "FI", "FJ", "FK", "FR", "FO", "FM", "GA", "GB", "GE", "GG", "GH", "GI", "GN", "GP", "GM", "GW", "GQ", "GR", "GD", "GL", "GT", "GF", "GU", "GY", "HK", "HM", "HN", "HR", "HT", "HU", "ID", "IM", "IN", "IO", "IE", "IR", "IQ", "IS", "IL", "IT", "JM", "JE", "JO", "JP", "KZ", "KE", "KG", "KH", "KI", "KN", "KR", "KW", "LA", "LB", "LR", "LY", "LC", "LI", "LK", "LS", "LT", "LU", "LV", "MO", "MF", "MA", "MC", "MD", "MG", "MV", "MX", "MH", "MK", "ML", "MT", "MM", "ME", "MN", "MP", "MZ", "MR", "MS", "MQ", "MU", "MW", "MY", "YT", "NA", "NC", "NE", "NF", "NG", "NI", "NU", "NL", "NO", "NP", "NR", "NZ", "OM", "PK", "PA", "PN", "PE", "PH", "PW", "PG", "PL", "PR", "KP", "PT", "PY", "PS", "PF", "QA", "RE", "RO", "RU", "RW", "SA", "SD", "SN", "SG", "GS", "SH", "SJ", "SB", "SL", "SV", "SM", "SO", "PM", "RS", "SS", "ST", "SR", "SK", "SI", "SE", "SZ", "SX", "SC", "SY", "TC", "TD", "TG", "TH", "TJ", "TK", "TM", "TL", "TO", "TT", "TN", "TR", "TV", "TW", "TZ", "UG", "UA", "UM", "UY", "US", "UZ", "VA", "VC", "VE", "VG", "VI", "VN", "VU", "WF", "WS", "YE", "ZA", "ZM", "ZW"];
 const $=id=>document.getElementById(id),names=new Intl.DisplayNames(['pt-BR'],{type:'region'}),rooms=['19',...codes],title=c=>c==='19'?'Mundial':names.of(c),norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(),token=('xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const n=crypto.getRandomValues(new Uint8Array(1))[0]&15;return (c==='x'?n:8|(n&3)).toString(16)})),ptt=$('ptt'),muted=new Set(),url=new URL(window.MX_SHARE||location.href)
 const room='19',picked='19'
@@ -52,7 +52,7 @@ function draw(){
  ptt.setAttribute('aria-label',$('ptxt').textContent)
  if(tx&&opening)$('now').textContent='Captando • abrindo canal…'
  ptt.disabled=preparing||!connected||testing||locked||(!tx&&!pending&&!!speaker)
- $('outside').textContent=active?'Sair e abrir C-Rádio · 18+ ↗':'C-Rádio · outra rede · 18+ ↗'
+ $('outside').textContent=active?'Sair e ver canais do C-Rádio · 18+':'C-Rádio · canais online · 18+'
  $('enter').hidden=active;$('controls').hidden=!active
  placeList()
  const old=users.filter(u=>!u.me&&u.room!==room)
@@ -74,6 +74,7 @@ $('dial').onclick=()=>{const panel=active?$('scanPanel'):$('nick');panel.scrollI
 $('outside').onclick=()=>{
  if(tx||pending||preparing||testing||locked)return note('Encerre a transmissão ou o teste primeiro.')
  if(active)quit()
+ try{if(parent.location.hostname==='appassets.androidplatform.net'&&parent.prompt('MX_CB_SCAN','')==='ok')return}catch{}
  const f=document.createElement('iframe');f.id='embed';f.title='C-Rádio • rede externa';f.allow="microphone 'none'; camera 'none'; geolocation 'none'";f.referrerPolicy='no-referrer';f.src='https://cbradio.pages.dev/'
  $('ext').replaceChildren(f);$('directory').hidden=false;$('outside').hidden=true;$('return').focus();$('directory').scrollIntoView({block:'start'})
 }
