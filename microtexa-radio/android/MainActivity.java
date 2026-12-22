@@ -17,9 +17,9 @@ public class MainActivity extends Activity {
  boolean local(String url){return (ORIGIN+"/").equals(url)||ORIGIN.equals(url);}
  boolean granted(String p){return checkSelfPermission(p)==PackageManager.PERMISSION_GRANTED;}
 
- static final int CONTENT=7,ENGINE=4;
+ static final int CONTENT=8,ENGINE=4;
  static final String BASE="https://raw.githubusercontent.com/microtexa/radar-global-microtexa/main/microtexa-radio/";
- volatile String status="Versão integrada 1.5.0";
+ volatile String status="Versão integrada 1.6.0";
  static final java.util.concurrent.atomic.AtomicBoolean running=new java.util.concurrent.atomic.AtomicBoolean();
  int used;
  File edition(int n){return new File(getFilesDir(),"radar-"+n+".html");}

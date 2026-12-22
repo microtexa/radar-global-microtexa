@@ -1,4 +1,7 @@
-# Microtexa Radar Android 1.5.0
+# Microtexa Radar Android 1.6.0
+
+## SCAN mundial
+[Abra pelo navegador](https://microtexa.github.io/radar-global-microtexa/tv/radio.html) ou selecione Comunicador em qualquer país. Entre com um apelido. Todos compartilham o canal público 19. O país é opcional e declarado pelo participante. O SCAN mostra os participantes do servidor Microtexa. Clientes antigos em outros canais aparecem separados. O C-Rádio abre como serviço independente para maiores de 18 anos.
 
 [Instalar o APK](https://raw.githubusercontent.com/microtexa/radar-global-microtexa/main/microtexa-radio/Microtexa-Radar.apk)
 
@@ -19,4 +22,4 @@ Em Londres, imagens viárias são fornecidas por Transport for London (Powered b
 
 O arquivo HTML completo está no APK em assets/radar.html. Para extraí-lo, execute `unzip -p Microtexa-Radar.apk assets/radar.html > radar.html`. O diretório android contém a atividade e o manifesto. Use o SDK 35 e empacote radar.html nos assets. Para lançar uma versão, aumente CONTENT e versionCode. Aumente ENGINE se as alterações exigirem um novo aplicativo nativo. Assine o APK com a chave original mantida fora do repositório.
 
-Para gerar versao.txt, use Manifest.java com Java 21 em um diretório privado contendo o keystore test.p12, alias radio e a senha na variável de ambiente KPASS. Execute `java Manifest.java Microtexa-Radar.apk 7 4 > versao.txt`, substituindo os números pela edição e pela versão nativa mínima. Publique o APK e o manifesto juntos. Nunca publique o keystore nem sua senha.
+Para gerar versao.txt, use Manifest.java com Java 21 em um diretório privado contendo o keystore test.p12, alias radio e a senha na variável de ambiente KPASS. Execute `java Manifest.java Microtexa-Radar.apk 8 4 > versao.txt`, substituindo os números pela edição e pela versão nativa mínima. Publique o APK e o manifesto juntos. Nunca publique o keystore nem sua senha.

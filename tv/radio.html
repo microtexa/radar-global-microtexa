@@ -1,0 +1,206 @@
+<!doctype html><html lang="pt-BR"><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1"><title>Microtexa • Canal 19 Mundial</title><meta charset=utf-8><style>*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#192733,#090e14 80%);min-height:100vh;color:#edf4fa;font:16px system-ui}main{max-width:910px;margin:auto;padding:20px 14px 32px}header,.bar,nav,#dial,.item{display:flex;align-items:center;justify-content:space-between;gap:10px}header{margin:0 4px 20px;letter-spacing:2px}small{display:block;font-size:10px;color:#a4b6c5;margin-top:3px}header button{margin-left:auto}.shell{display:grid;grid-template-columns:1.15fr 1fr;gap:18px;align-items:start}section,aside{border:1px solid #30404f;background:linear-gradient(145deg,#1c2936,#101922);border-radius:25px;padding:17px;box-shadow:0 16px 40px #0003}button,input{font:inherit;font-weight:600;color:inherit;background:#223240;border:1px solid #384857;border-radius:12px;padding:12px;font-size:14px;min-width:0}button{cursor:pointer;touch-action:manipulation}button:hover{filter:brightness(1.13)}button:disabled{cursor:default;opacity:.5}input{background:#0d1720;width:100%;font-weight:400;font-size:16px}form{margin-top:21px}label{font-size:14px;font-weight:600}form input{margin:8px 0 12px}.primary{background:#ff8d4b;color:#261305;width:100%;font-size:17px;padding:16px}p{font-size:13px;line-height:1.5;color:#a8b9c9;margin:12px 0 0}.screen{background:linear-gradient(155deg,#092526,#071819);box-shadow:inset 0 3px 12px #0007;border:1px solid #325454;color:#80ffda;border-radius:17px;padding:15px}.screen .bar{font:600 12px monospace;letter-spacing:.5px}#dial{border:none;background:none;width:100%;padding:10px 0;justify-content:flex-start;font-size:23px}#num{font:bold 48px monospace;letter-spacing:-3px;color:#dcfff5}#label{text-align:left;flex:1;overflow-wrap:anywhere}#now{text-align:center;font-size:14px;margin-top:9px;overflow-wrap:anywhere}.wave{height:30px;display:flex;align-items:center;gap:3px}.wave i{background:#3f9d8b;flex:1;border-radius:3px}.live .wave i{background:#86ffda;animation:beat .42s infinite alternate}.wave i:nth-child(3n){animation-delay:-.3s}.wave i:nth-child(2n){animation-delay:-.16s}@keyframes beat{to{transform:scaleY(.28)}}#ptt{display:flex;flex-direction:column;align-items:center;gap:12px;justify-content:center;border-radius:50%;width:180px;height:180px;margin:26px auto;background:radial-gradient(circle at 42% 25%,#ffc18b,#ff873d 60%,#d05113);color:#321605;border:4px solid #fdac73;box-shadow:0 0 0 7px #0a1118,0 0 0 9px #405366,0 9px 25px #0008;font-size:11px;user-select:none;touch-action:none;-webkit-touch-callout:none}#ptt *{pointer-events:none}#ptt.tx{background:#fc5946;color:white;box-shadow:0 0 0 7px #451615,0 0 0 9px #fc5946}#test{width:100%;color:#bdd0dc;background:none;border:0;margin-top:9px}#note{color:#ffbc87;text-align:center;font-size:14px;margin-top:10px}#note:empty{display:none}#vol{flex:1;accent-color:#7ee5ca;padding:0}nav{margin-bottom:13px}nav button{flex:1;background:none;border-color:transparent}nav .sel{background:#304556;color:#b9ffec}#rooms,#users{max-height:410px;overflow:auto}.item{width:100%;text-align:left;background:none;border:0;border-bottom:1px solid #30404e;padding:15px 6px;border-radius:0;font-size:15px;overflow-wrap:anywhere}.item span:first-child{font:bold 14px monospace;color:#a6b7c6;min-width:26px}.item b{flex:1}.item em{font:13px system-ui;color:#a7b7c6}.item.active,.item.active span,.item em.lit{color:#79f3cc}.item.active{background:#143433}.item.active b:after{content:' ✓'}#users .item span{color:#74e4bf}#users button{padding:7px;font-size:12px}#rooms{margin-top:9px}@media(max-width:700px){main{max-width:480px;padding:12px}.shell{grid-template-columns:1fr;gap:12px}header{margin-bottom:12px;font-size:14px}section,aside{padding:13px;border-radius:20px}#ptt{width:156px;height:156px;margin:22px auto}#num{font-size:39px}#dial{font-size:20px}.screen{padding:12px}#rooms{max-height:320px}}@media(prefers-reduced-motion:reduce){.live .wave i{animation:none}}
+:focus-visible{outline:3px solid #72f5cb;outline-offset:2px}details{margin:15px auto;color:#a6c3db}summary{cursor:pointer;padding:12px}iframe{width:100%;height:330px;border:0;border-radius:16px}a{color:#76eacf}@media(min-width:1500px){main{max-width:1200px;font-size:21px}button,input{font-size:19px}#ptt{height:240px;width:240px}}[hidden]{display:none!important}#scan{color:#73f1c8;font:bold 13px monospace;letter-spacing:1px}#users{margin-top:8px}#users .item{gap:6px;padding:10px 0}#users .item span{min-width:10px}#users .item em{font-size:12px}#users .speaking em{color:#ffad68}#users .item b{font-size:14px}#country{width:100%;background:#0d1720;border:1px solid #384857;border-radius:12px;color:white;padding:10px;margin:6px 0 12px;font:16px system-ui}#embed{height:72vh}#outside{width:100%}#people{color:#78efc4}#legacy{font-size:14px;color:#ffbe83}#screenList{margin:4px 0 10px}#screenList #users{max-height:118px}#screenList:empty{display:none}#screenList #hint{margin:4px 0}#scanPanel{scroll-margin-top:8px}#hint{font-size:13px;color:#b0c5d5}#ptt{margin:12px auto}#directory{padding:12px 0}#directory a{display:block;margin:10px 0}#scanPanel{min-width:0}#return{margin-top:8px}</style><main>
+ <header><svg width="38" height="36" viewBox="0 0 40 36" fill="none" stroke="#ff8745" strokeLinecap="round" strokeWidth="4"><path d="M4 16v4m8-11v18m8-24v30m8-21v12m8-9v6"/></svg><b>MICROTEXA<small>RÁDIO MUNDIAL</small></b><button id="share">Convidar ↗</button></header>
+ <div class="shell">
+ <section>
+ <div class="screen">
+ <div class="bar"><strong id="link">○ FORA DO AR</strong><span id="count">— online</span></div>
+ <button id="dial"><span id="num">19</span><span id="label">Mundial</span><span id="scan">SCAN ↓</span></button>
+ <div class="wave" aria-hidden="true"><i style="height:5px"></i><i style="height:12px"></i><i style="height:19px"></i><i style="height:5px"></i><i style="height:12px"></i><i style="height:19px"></i><i style="height:5px"></i><i style="height:12px"></i><i style="height:19px"></i><i style="height:5px"></i><i style="height:12px"></i><i style="height:19px"></i><i style="height:5px"></i><i style="height:12px"></i><i style="height:19px"></i><i style="height:5px"></i><i style="height:12px"></i><i style="height:19px"></i><i style="height:5px"></i><i style="height:12px"></i><i style="height:19px"></i><i style="height:5px"></i><i style="height:12px"></i><i style="height:19px"></i><i style="height:5px"></i><i style="height:12px"></i><i style="height:19px"></i><i style="height:5px"></i><i style="height:12px"></i><i style="height:19px"></i><i style="height:5px"></i><i style="height:12px"></i><i style="height:19px"></i><i style="height:5px"></i><i style="height:12px"></i><i style="height:19px"></i><i style="height:5px"></i><i style="height:12px"></i><i style="height:19px"></i><i style="height:5px"></i><i style="height:12px"></i><i style="height:19px"></i><i style="height:5px"></i><i style="height:12px"></i></div>
+ <div id="now" role="status">Entre para ouvir e falar</div>
+ </div>
+ <div id="screenList"></div><form id="enter"><label for="nick">Seu apelido</label><input id="nick" placeholder="Como quer ser chamado?" maxlength=22 required autoComplete="nickname"><label for="country">País que você quer mostrar (opcional)</label><select id="country"><option value="">Sem país</option></select><button class="primary" id="join">Entrar no canal mundial</button>
+ <p>Canal 19 público. Todos os países juntos. Quem entrar verá seu apelido e poderá ouvir o que você transmitir. O servidor usa armazenamento temporário para transmitir.</p></form>
+ <div id="controls" hidden>
+ <button id="find" style="width:100%;margin-top:9px" hidden></button><button id="ptt" disabled aria-label="Segure para falar"><svg width="48" height="54" viewBox="0 0 48 54" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round"><rect x="16" y="4" width="16" height="28" rx="8"/><path d="M9 23a15 16 0 0 0 30 0M24 40v9m-8 0h16"/></svg><b id="ptxt">SEGURE PARA FALAR</b></button>
+ <div style="text-align:center;margin:12px 0"><meter id="level" max="1" value="0" style="width:75%;height:18px"></meter><div id="feedback" role="status"></div><button id="switch" style="margin-top:8px">Usar um toque para falar</button></div><div class="bar"><button id="mute">Som ligado</button><input type="range" id="vol" min="0" max="100" value="85" aria-label="Volume"><button id="quit">Sair</button></div>
+ </div>
+ <div id="note" role="alert"></div>
+ <button id="test">Testar minha voz · 3 s</button>
+ </section>
+ <aside>
+ <div id="dock"><div id="scanPanel">
+ <div class="bar"><b id="people">SCAN mundial</b><span id="stamp"></span></div>
+ <div id="users"></div><p id="hint"></p><div id="legacy"></div></div></div>
+ <button id="outside">C-Rádio · outra rede · 18+ ↗</button>
+ <div id="directory" hidden><button id="return">← Fechar C-Rádio</button><p>Lista e canais do próprio C-Rádio. A voz do Microtexa fica no canal 19. Para falar na outra rede ou se a página não abrir, use o navegador.</p><a href="https://cbradio.pages.dev/" target="_blank" rel="noopener noreferrer">Abrir C-Rádio no navegador ↗</a><div id="ext"></div></div>
+ </aside></div><details id="atlas" hidden><summary>Mapa • Itajaí e minha posição</summary><button id="gps">Minha posição</button><p id="locationinfo">Localização opcional. Ela não é enviada ao canal.</p><div id="osm"></div></details></main><script>(()=>{window.MX_BASE='https://microtexa-radio-mundial.refreshingcoral1.chatgpt.site';window.MX_SHARE='https://microtexa.github.io/radar-global-microtexa/tv/radio.html';const codes=["AW", "AF", "AO", "AI", "AX", "AL", "AD", "AE", "AR", "AM", "AS", "AQ", "TF", "AG", "AU", "AT", "AZ", "BI", "BE", "BJ", "BQ", "BF", "BD", "BG", "BH", "BS", "BA", "BL", "BY", "BZ", "BM", "BO", "BR", "BB", "BN", "BT", "BV", "BW", "CF", "CA", "CC", "CH", "CL", "CN", "CI", "CM", "CD", "CG", "CK", "CO", "KM", "CV", "CR", "CU", "CW", "CX", "KY", "CY", "CZ", "DE", "DJ", "DM", "DK", "DO", "DZ", "EC", "EG", "ER", "EH", "ES", "EE", "ET", "FI", "FJ", "FK", "FR", "FO", "FM", "GA", "GB", "GE", "GG", "GH", "GI", "GN", "GP", "GM", "GW", "GQ", "GR", "GD", "GL", "GT", "GF", "GU", "GY", "HK", "HM", "HN", "HR", "HT", "HU", "ID", "IM", "IN", "IO", "IE", "IR", "IQ", "IS", "IL", "IT", "JM", "JE", "JO", "JP", "KZ", "KE", "KG", "KH", "KI", "KN", "KR", "KW", "LA", "LB", "LR", "LY", "LC", "LI", "LK", "LS", "LT", "LU", "LV", "MO", "MF", "MA", "MC", "MD", "MG", "MV", "MX", "MH", "MK", "ML", "MT", "MM", "ME", "MN", "MP", "MZ", "MR", "MS", "MQ", "MU", "MW", "MY", "YT", "NA", "NC", "NE", "NF", "NG", "NI", "NU", "NL", "NO", "NP", "NR", "NZ", "OM", "PK", "PA", "PN", "PE", "PH", "PW", "PG", "PL", "PR", "KP", "PT", "PY", "PS", "PF", "QA", "RE", "RO", "RU", "RW", "SA", "SD", "SN", "SG", "GS", "SH", "SJ", "SB", "SL", "SV", "SM", "SO", "PM", "RS", "SS", "ST", "SR", "SK", "SI", "SE", "SZ", "SX", "SC", "SY", "TC", "TD", "TG", "TH", "TJ", "TK", "TM", "TL", "TO", "TT", "TN", "TR", "TV", "TW", "TZ", "UG", "UA", "UM", "UY", "US", "UZ", "VA", "VC", "VE", "VG", "VI", "VN", "VU", "WF", "WS", "YE", "ZA", "ZM", "ZW"];
+const $=id=>document.getElementById(id),names=new Intl.DisplayNames(['pt-BR'],{type:'region'}),rooms=['19',...codes],title=c=>c==='19'?'Mundial':names.of(c),norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(),token=('xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const n=crypto.getRandomValues(new Uint8Array(1))[0]&15;return (c==='x'?n:8|(n&3)).toString(16)})),ptt=$('ptt'),muted=new Set(),url=new URL(window.MX_SHARE||location.href)
+const room='19',picked='19'
+for(const c of codes.slice().sort((a,b)=>title(a).localeCompare(title(b),'pt'))) $('country').add(new Option(title(c),c))
+if(codes.includes(picked))$('country').value=picked
+let users=[],connected=false,active=false,context,gain,source,stream,processor,joining=false,seq=0,timer,cursor=-1,nick='',startAt=0,tx=false,pending=false,pressed=false,testing=false,locked=false,buffer=[],size=0,chain=Promise.resolve(),limit,activeSources=new Set(),quiet=false
+const note=s=>$('note').textContent=s
+try{$('nick').value=localStorage.getItem('mx-radio-nick')||''}catch{}
+function placeList(){
+ const target=active&&matchMedia('(max-width:700px)').matches?$('screenList'):$('dock')
+ if($('scanPanel').parentNode!==target)target.append($('scanPanel'))
+}
+window.addEventListener('resize',placeList)
+let armed=false,toggle=false,preparing=false,opening=false,delivered=0,peak=0
+const feedback=s=>$('feedback').textContent=s
+$('switch').onclick=()=>{if(tx||pending||locked||testing||preparing)return;toggle=!toggle;$('switch').textContent=toggle?'Usar modo segurar':'Usar um toque para falar';draw()}
+function draw(){
+ const here=users.filter(u=>u.room===room),speaker=here.find(u=>u.tx&&!u.me)
+ $('label').textContent=title(room);$('num').textContent=room
+ $('count').textContent=connected?here.length+' online':'— online'
+ $('link').textContent=connected?'● CONECTADO':active?'◌ CONECTANDO':'○ FORA DO AR'
+ $('now').textContent=testing?'Teste local':!active?'Entre para ouvir e falar':!connected?'Buscando conexão…':tx?'Você está falando':pending?'Abrindo microfone…':locked?'Enviando áudio…':speaker?speaker.name+' está falando':here.length===1?'Só você aqui. Convide alguém.':'Na escuta'
+ document.body.classList.toggle('live',!!speaker||tx||testing)
+ ptt.classList.toggle('tx',tx);$('ptxt').textContent=tx?'SOLTE PARA OUVIR':pending?'AGUARDE':speaker?'OCUPADO':'SEGURE PARA FALAR'
+ if(!speaker)$('ptxt').textContent=preparing?'AGUARDE':!armed?'ATIVAR MICROFONE':tx?(toggle?'TOQUE PARA PARAR':'SOLTE PARA OUVIR'):pending?'ABRINDO…':locked?'ENVIANDO…':toggle?'TOQUE PARA FALAR':'SEGURE PARA FALAR'
+ ptt.setAttribute('aria-label',$('ptxt').textContent)
+ if(tx&&opening)$('now').textContent='Captando • abrindo canal…'
+ ptt.disabled=preparing||!connected||testing||locked||(!tx&&!pending&&!!speaker)
+ $('outside').textContent=active?'Sair e abrir C-Rádio · 18+ ↗':'C-Rádio · outra rede · 18+ ↗'
+ $('enter').hidden=active;$('controls').hidden=!active
+ placeList()
+ const old=users.filter(u=>!u.me&&u.room!==room)
+ $('legacy').textContent=old.length?'Em canais separados (sem áudio aqui) · '+old.map(u=>u.name+' ('+u.room+')').join(', '):''
+ $('hint').textContent=connected?(here.length===1?'Você é o único no 19. Use Convidar para chamar alguém pelo navegador.':'Canal 19 · '+here.length+' online, incluindo você.'):(active?'Procurando conexão…':'Entre com seu apelido para ver quem está online, inclusive pelo navegador.')
+ $('stamp').textContent=connected?new Date().toLocaleTimeString('pt-BR'):''
+ here.sort((a,b)=>Number(!!b.tx)-Number(!!a.tx)||Number(!!a.me)-Number(!!b.me))
+ const key=JSON.stringify([here,Array.from(muted),connected])
+ if($('users').dataset.key!==key){
+ $('users').dataset.key=key;$('users').replaceChildren()
+ if(connected)for(const u of here){
+ let a=document.createElement('div');a.className=u.tx?'item speaking':'item';a.innerHTML='<span>●</span><b></b><em></em>'
+ a.children[1].textContent=u.name+(u.me?' (você)':'');a.lastChild.textContent=u.tx?'Falando':'Na escuta'
+ if(!u.me){const b=document.createElement('button');b.textContent=muted.has(u.id)?'Ouvir':'Silenciar';b.onclick=()=>{if(muted.has(u.id))muted.delete(u.id);else{muted.add(u.id);stopPlayback()}draw()};a.append(b)}
+ $('users').append(a)}
+ }
+}
+$('dial').onclick=()=>{const panel=active?$('scanPanel'):$('nick');panel.scrollIntoView({block:'center'});if(!active)panel.focus()}
+$('outside').onclick=()=>{
+ if(tx||pending||preparing||testing||locked)return note('Encerre a transmissão ou o teste primeiro.')
+ if(active)quit()
+ const f=document.createElement('iframe');f.id='embed';f.title='C-Rádio • rede externa';f.allow="microphone 'none'; camera 'none'; geolocation 'none'";f.referrerPolicy='no-referrer';f.src='https://cbradio.pages.dev/'
+ $('ext').replaceChildren(f);$('directory').hidden=false;$('outside').hidden=true;$('return').focus();$('directory').scrollIntoView({block:'start'})
+}
+$('return').onclick=()=>{$('ext').replaceChildren();$('outside').hidden=false;$('directory').hidden=true;$('nick').focus()}
+$('share').onclick=async()=>{const link=new URL(window.MX_SHARE||location.href);link.searchParams.set('canal',room);try{if(navigator.share)await navigator.share({title:'Microtexa • '+title(room),url:link.href});else{await navigator.clipboard.writeText(link.href);note('Link do canal copiado.')}}catch(e){if(e.name!=='AbortError')prompt('Link do canal',link.href)}}
+async function api(op,voice,channel=room){
+ const ctrl=new AbortController(),t=setTimeout(()=>ctrl.abort(),18000)
+ try{const r=await fetch((window.MX_BASE||'')+'/api/radio',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({token,name:nick,room:channel,op,cursor,voice}),signal:ctrl.signal,keepalive:op==='leave'||op==='stop',credentials:'omit'})
+ if(!r.ok)throw Error();return await r.json()}finally{clearTimeout(t)}
+}
+function leaveRoom(){api('leave').catch(()=>{})}
+async function poll(id){
+ try{
+ let data=await api('poll')
+ if(id!==seq)return
+ if(!Array.isArray(data.users)||!data.users.some(u=>u.me))throw Error()
+ if(!connected)note('')
+ connected=true;users=data.users;cursor=data.cursor
+ for(const f of data.frames)if(!muted.has(f.sender)&&!testing&&!tx&&!quiet)play(f.voice)
+ }catch{if(id!==seq)return;connected=false;users=[];release();note('Conexão interrompida. Tentando novamente…')}
+ draw();timer=setTimeout(()=>poll(id),!connected?2600:users.some(u=>u.room===room&&!u.me)?600:1900)
+}
+async function audio(){
+ if(!context){context=new AudioContext();gain=context.createGain();gain.connect(context.destination);volume()}
+ await context.resume()
+}
+function volume(){if(gain)gain.gain.value=quiet?0:Number($('vol').value)/100;$('mute').textContent=quiet?'Sem som':'Som ligado'}
+$('vol').oninput=()=>{quiet=false;volume()};$('mute').onclick=()=>{quiet=!quiet;volume();context.resume()}
+function stopPlayback(){for(let a of activeSources)a.stop();activeSources.clear();startAt=0}
+function play(data){
+ const s=atob(data);if(!s.length||s.length>20000)return
+ const b=context.createBuffer(1,s.length,12000),out=b.getChannelData(0)
+ for(let i=0;i<s.length;i++){let v=(s.charCodeAt(i)-128)/127;out[i]=v*Math.abs(v)}
+ const a=context.createBufferSource();a.buffer=b;a.connect(gain);activeSources.add(a);a.onended=()=>activeSources.delete(a)
+ startAt=Math.max(context.currentTime+.035,startAt);a.start(startAt);startAt+=b.duration
+}
+$('enter').onsubmit=async e=>{
+ e.preventDefault();if(testing||joining)return;nick=$('nick').value.trim();if(!nick)return note('Digite um apelido.')
+ if(!$('directory').hidden)$('return').click()
+ joining=true
+ try{await audio();try{localStorage.setItem('mx-radio-nick',nick)}catch{}
+ if($('country').value)nick=$('country').value+' · '+Array.from(nick).slice(0,17).join('')
+ active=true;cursor=-1;note('');draw();poll(++seq)
+ }catch{note('Abra em um navegador com áudio habilitado.')}finally{joining=false}
+}
+async function mic(){
+ await audio();if(stream?.active)return
+ const input=await parent.navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})
+ if(!active&&!testing){input.getTracks().forEach(t=>t.stop());return}
+ stream=input;source=context.createMediaStreamSource(input)
+ processor=context.createScriptProcessor(4096,1,1)
+ processor.onaudioprocess=e=>{
+ if(!tx&&!testing)return
+ const a=e.inputBuffer.getChannelData(0),step=context.sampleRate/12000
+ let bytes=''
+ for(let i=0;i+step<=a.length;i+=step){let v=0,n=0;for(let k=Math.floor(i);k<Math.floor(i+step);k++){v+=a[k];n++}v=Math.max(-1,Math.min(1,v/n));bytes+=String.fromCharCode(128+Math.round(127*Math.sign(v)*Math.sqrt(Math.abs(v))))}
+ let level=0;for(let i=0;i<a.length;i+=4)level=Math.max(level,Math.abs(a[i]));peak=Math.max(peak,level);$('level').value=Math.min(1,level*4)
+ buffer.push(bytes);size+=bytes.length;if(tx&&!opening&&size>=10500)flush()
+ }
+ source.connect(processor);processor.connect(context.destination);enable(false)
+}
+function enable(v){stream?.getAudioTracks().forEach(t=>t.enabled=v)}
+function cleanup(){$('level').value=0;enable(false);stream?.getTracks().forEach(t=>t.stop());processor?.disconnect();source?.disconnect();stream=source=processor=null}
+let transmit
+function flush(){
+ if(!size)return
+ const c=room,raw=buffer.join('');size=0;buffer=[]
+ const session=transmit
+ for(let i=0;i<raw.length;i+=12000){
+ const voice=btoa(raw.slice(i,i+12000))
+ chain=chain.then(async()=>{if(!session.ok)return;const r=await api('send',voice,c);if(!r.ok)throw Error();delivered++;feedback('Enviado ao canal • '+delivered+' bloco(s)')}).catch(()=>{session.ok=false;feedback('Falha de envio. Confira a conexão.');release()})
+ }
+}
+async function prepare(){
+ if(preparing||testing||pending||tx||!active)return
+ preparing=true;draw();feedback('Autorize o microfone para falar.')
+ try{await mic();if(!stream)throw Error();armed=true;feedback(toggle?'Pronto. Toque para iniciar.':'Pronto. Agora segure para falar.')}
+ catch(e){feedback('Microfone indisponível. Confira a permissão nas configurações do aplicativo.')}
+ finally{cleanup();preparing=false;draw()}
+}
+async function press(){
+ if(pressed||!connected||locked||testing||pending||tx||preparing)return
+ if(!armed)return prepare()
+ pressed=pending=true;note('');feedback('Abrindo microfone…');draw()
+ const id=seq,c=room
+ try{
+ await mic();if(!pressed||id!==seq||!connected){feedback('Segure mais um pouco ou use o modo de um toque.');return}
+ buffer=[];size=0;tx=opening=true;peak=delivered=0;stopPlayback();enable(true);limit=setTimeout(release,30000);feedback('Fale agora • até 30 segundos')
+ const session=transmit={ok:false,started:false}
+ chain=api('start',null,c).then(r=>{
+ opening=false
+ if(!r.ok){feedback('Canal ocupado. Tente novamente.');release();return}
+ session.ok=session.started=true
+ if(tx){if(size>=10500)flush();draw()}
+ }).catch(()=>{opening=false;feedback('Canal indisponível. Confira a conexão.');release()})
+ }catch(e){armed=false;feedback('Não foi possível captar voz. Ative o microfone novamente.')}
+ finally{pending=false;if(!tx){pressed=false;cleanup()};draw()}
+}
+function release(){
+ pressed=false;if(!tx)return
+ clearTimeout(limit);cleanup();flush();tx=false;locked=true;draw()
+ const c=room,session=transmit;chain=chain.then(()=>session.started?api('stop',null,c):null).catch(()=>{}).finally(()=>{
+ if(session.ok)feedback(!delivered?'Fala muito curta. Tente novamente.':peak<.003?'Volume muito baixo. Teste o microfone.':users.some(u=>!u.me&&u.room===c)?'Áudio enviado ao canal.':'Áudio enviado. Só você estava no canal.')
+ locked=false;draw()})
+}
+ptt.onpointerdown=e=>{if(!e.isPrimary||e.button!==0||toggle||!armed)return;try{ptt.setPointerCapture(e.pointerId)}catch{}press()}
+ptt.onclick=e=>{if(!armed)return prepare();if(toggle){if(tx||pending)release();else press()}}
+ptt.oncontextmenu=e=>e.preventDefault()
+ptt.onlostpointercapture=ptt.onpointercancel=ptt.onpointerup=()=>{if(!toggle)release()}
+ptt.onkeydown=e=>{if(!toggle&&armed&&['Space','Enter','NumpadEnter'].includes(e.code)&&!e.repeat){e.preventDefault();press()}};ptt.onkeyup=ptt.onblur=()=>{if(!toggle)release()}
+window.addEventListener('blur',release)
+document.addEventListener('visibilitychange',()=>{if(document.hidden)release();else if(active)context.resume().catch(()=>{})})
+function quit(){release();if(active)leaveRoom();active=connected=false;users=[];seq++;clearTimeout(timer);stopPlayback();cleanup();note('');draw()}
+$('quit').onclick=quit;window.addEventListener('pagehide',quit)
+$('test').onclick=async()=>{
+ if(preparing||testing||tx||locked||pending)return
+ testing=true;buffer=[];size=0;draw();$('test').disabled=true
+ try{await mic();if(!stream)throw Error();armed=true;buffer=[];size=0;enable(true);note('Fale agora. Só você vai ouvir.');await new Promise(r=>setTimeout(r,3000));enable(false)
+ const sound=buffer.join('');if(!sound.length)throw Error()
+ quiet=false;volume();note('Reproduzindo o teste…');for(let i=0;i<sound.length;i+=12000)play(btoa(sound.slice(i,i+12000)))
+ await new Promise(r=>setTimeout(r,3300));note('Teste encerrado.')
+ }catch{note('Não consegui captar áudio. Confira a permissão do microfone.')}
+ finally{cleanup();testing=false;buffer=[];size=0;$('test').disabled=false;draw()}
+}
+function mapAt(lat,lon){const box=[lon-.025,lat-.016,lon+.025,lat+.016].join(',');$('osm').innerHTML='<iframe title="OpenStreetMap" src="https://www.openstreetmap.org/export/embed.html?bbox='+box+'&amp;layer=mapnik&amp;marker='+lat+','+lon+'"></iframe><a target="_blank" rel="noopener" href="https://www.openstreetmap.org/#map=15/'+lat+'/'+lon+'">© OpenStreetMap • Ampliar mapa ↗</a>'}
+$('atlas').ontoggle=()=>{if($('atlas').open&&!$('osm').children.length)mapAt(-26.91,-48.67)}
+$('gps').onclick=()=>{if(!navigator.geolocation)return $('locationinfo').textContent='GPS indisponível.';navigator.geolocation.getCurrentPosition(p=>{mapAt(p.coords.latitude,p.coords.longitude);$('locationinfo').textContent='Posição no mapa. Não compartilhada no canal.'},()=>$('locationinfo').textContent='Não foi possível acessar a localização.',{timeout:10000})}
+draw()
+})()
+</script></html>
