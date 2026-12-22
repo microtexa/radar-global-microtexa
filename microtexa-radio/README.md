@@ -1,4 +1,7 @@
-# Microtexa Radar Android 1.8.0
+# Microtexa Radar Android 1.9.0
+
+## Camadas do globo
+Selecione as camadas e toque em Aplicar no globo. A legenda mostra as seleções e a quantidade de pontos. Role a lista e toque em uma camada para localizar seus pontos em sequência. Cabos mostra as rotas disponíveis e seus pontos de referência. Navios e portos inclui a amostra AIS da região de Helsinque, com a última coleta salva quando a consulta falha. Confira o horário de cada registro. O botão de atualização ao lado da marca abre a verificação no Android ou recarrega a página no navegador.
 
 ## Navegação por ícones
 No painel do país, os ícones representam TV, rádios, comunicador, índices, notícias, trânsito e câmeras. A borda verde indica seleção e a amarela mostra o foco do controle.
@@ -28,4 +31,4 @@ Em Londres, imagens viárias são fornecidas por Transport for London (Powered b
 
 O arquivo HTML completo está no APK em assets/radar.html. Para extraí-lo, execute `unzip -p Microtexa-Radar.apk assets/radar.html > radar.html`. O diretório android contém a atividade e o manifesto. Use o SDK 35 e empacote radar.html nos assets. Para lançar uma versão, aumente CONTENT e versionCode. Aumente ENGINE se as alterações exigirem um novo aplicativo nativo. Assine o APK com a chave original mantida fora do repositório.
 
-Para gerar versao.txt, use Manifest.java com Java 21 em um diretório privado contendo o keystore test.p12, alias radio e a senha na variável de ambiente KPASS. Execute `java Manifest.java Microtexa-Radar.apk 10 5 > versao.txt`, substituindo os números pela edição e pela versão nativa mínima. Publique o APK e o manifesto juntos. Nunca publique o keystore nem sua senha.
+Para gerar versao.txt, use Manifest.java com Java 21 em um diretório privado contendo o keystore test.p12, alias radio e a senha na variável de ambiente KPASS. Execute `java Manifest.java Microtexa-Radar.apk 11 5 > versao.txt`, substituindo os números pela edição e pela versão nativa mínima. Publique o APK e o manifesto juntos. Nunca publique o keystore nem sua senha.
