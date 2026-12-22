@@ -1,0 +1,12 @@
+#remote{position:absolute;top:22px;right:24px;z-index:4;border:1px solid #5be0d6;background:#07182be8;font-weight:650;color:#a9fff3;min-height:44px}
+#tvChoose{position:fixed;inset:0;z-index:999999;color:#ecf4ff;padding:4vh 6vw;background:linear-gradient(135deg,#0a2438,#020a18 70%);display:flex;flex-direction:column}
+#tvChoose h2{margin:0}#tvChoose p{color:#acd0e4;margin:6px 0 14px}
+#tvCountries{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;padding:10px;overflow:auto}
+#tvCountries button{text-align:left;min-height:60px;padding:12px 16px;font-size:clamp(16px,1.55vw,28px)}
+body.remote :focus{outline:3px solid #ffcc69!important;outline-offset:-3px!important;box-shadow:0 0 0 2px #09192b!important;color:#fff!important;background:#185579!important;scroll-margin:8px}
+body.remote button,body.remote select{min-height:43px}
+body.remote aside,body.remote #stage{transition:none!important}
+@media(min-width:1000px){body.remote #content{font-size:18px}body.remote #tabs button{font-size:16px}body.remote .opened #remote{display:none}}
+@media(max-width:850px){#remote{top:auto;right:10px;bottom:13%;padding:8px;font-size:13px}.opened #remote{display:none}#tvCountries{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}#tvCountries button{padding:8px;font-size:15px}}
+@media(max-height:500px){#remote{top:10px;bottom:auto}#tvCountries{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@supports not (height:1dvh){@media(max-width:820px){.opened #stage{bottom:62vh}aside{top:38vh}}}
