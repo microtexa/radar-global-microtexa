@@ -1563,6 +1563,19 @@
       (p.layer === "avioes" ||
        /avi[ãa]o|voo militar|flight/i.test((p.kind || "") + " " + (p.name || ""))));
   }
+  /* TV Philips/TitanOS: a página da TV é a mesma do site, mas a GPU,
+     a memória e o navegador são bem mais fracos que os do celular.
+     Detectar a TV permite esperar mais pelo CDN/imagery e abrir o
+     Cesium num perfil leve, em vez de cair cedo pro globo canvas. */
+  function ehTV(url, ua, largura, altura) {
+    var u = String(url || ""), agente = String(ua || "");
+    if (/[?&]tv=1(?:&|#|$)/i.test(u)) return true;
+    if (/TitanOS\/|WhaleTV\/|SmartTvA\/|HbbTV|SmartTV|NetTV|Philips.*TV|TV.*Philips/i
+        .test(agente)) return true;
+    return /microtexa\.github\.io/i.test(u) &&
+      Number(largura) >= 1280 && Number(altura) >= 720 &&
+      /TV|Titan|Philips|Opera/i.test(agente);
+  }
   if (typeof module !== "undefined" && module.exports) {
     module.exports.cesium = { LIMITES: LIMITES, altitudeDe: altitudeDe,
       rumoDe: rumoDe, categoriaDe: categoriaDe, chaveCamada: chaveCamada,
@@ -1570,7 +1583,7 @@
       paisMaisPerto: paisMaisPerto, deltaAngulo: deltaAngulo,
       lerpAngulo: lerpAngulo, bankDeTaxa: bankDeTaxa,
       pitchDeTaxa: pitchDeTaxa, velocidadeDe: velocidadeDe,
-      ehAviao: ehAviao };
+      ehAviao: ehAviao, ehTV: ehTV };
   }
   if (typeof document === "undefined") return;
 
@@ -1601,12 +1614,38 @@
   if (!stage || !canvasOriginal || window.__mxCesium) return;
   window.__mxCesium = "carregando";
 
-  var CDN = "https://cesium.com/downloads/cesiumjs/releases/1.124/Build/Cesium/";
+  var EH_TV = !window.__mxNoApp && ehTV(
+    window.location && window.location.href,
+    window.navigator && window.navigator.userAgent,
+    Math.max(window.innerWidth || 0,
+      (window.screen && window.screen.width) || 0),
+    Math.max(window.innerHeight || 0,
+      (window.screen && window.screen.height) || 0));
+  window.__mxEhTV = EH_TV;
+  window.__mxCesiumDiagnostico = {
+    ehTV: EH_TV, perfil: EH_TV ? "tv-leve" : "normal",
+    cdn: "", tentativasCdn: 0, imagery: "", motivoFallback: ""
+  };
+  if (EH_TV) {
+    /* Tetos da TV: câmeras do Brasil/Reino Unido continuam na frente
+       na ordenação; o corte é no excesso que travava a GPU/memória. */
+    LIMITES.avioes = 140; LIMITES.portos = 80; LIMITES.satelites = 50;
+    LIMITES.cameras = 360; LIMITES.natureza = 120; LIMITES.outros = 120;
+    LIMITES.total = 720; LIMITES.trilhas = 40;
+  }
+
+  var CDNS = [
+    "https://cesium.com/downloads/cesiumjs/releases/1.124/Build/Cesium/",
+    "https://cdn.jsdelivr.net/npm/cesium@1.124.0/Build/Cesium/",
+    "https://unpkg.com/cesium@1.124.0/Build/Cesium/"
+  ];
+  var CDN = CDNS[0];
+  var cargaCesiumAtual = 0, cssCesiumCarregado = {};
   var viewer = null, box = null, girando = true, pausaGiroAte = 0;
   var prediosIon = null, ionLigado = false;
   var fonteImagery = "esri"; /* confirmado por teste de tile antes de abrir */
   var entidades = {};   /* id -> {ent, trilha, historico:[], ponto} */
-  var icones = {};
+  var icones = {}, modelosAviao = 0, perfilBaixoTV = false;
   var ultimoSync = 0, assinaturaFlags = "";
 
   function icone(emoji, cor) {
@@ -1639,6 +1678,9 @@
     /* Fallback honesto: remove overlay Cesium e controles do sensor,
        globo canvas original volta/continua. Nunca página de erro. */
     window.__mxCesium = "fallback:" + motivo;
+    T(function () {
+      window.__mxCesiumDiagnostico.motivoFallback = String(motivo || "");
+    });
     T(function () { if (viewer && viewer.destroy) viewer.destroy(); });
     T(function () { if (box) box.remove(); });
     T(function () {
@@ -1668,7 +1710,7 @@
     }, true);
   });
 
-  function testarTile(url, cb) {
+  function testarTile(url, cb, prazoMs) {
     var feito = false;
     var fim = function (ok) { if (!feito) { feito = true; cb(ok); } };
     try {
@@ -1676,54 +1718,102 @@
       img.crossOrigin = "anonymous";
       img.onload = function () { fim(img.naturalWidth > 0); };
       img.onerror = function () { fim(false); };
-      setTimeout(function () { fim(false); }, 8000);
+      setTimeout(function () { fim(false); }, prazoMs || 8000);
       img.src = url + (url.indexOf("?") < 0 ? "?" : "&") + "mx=" + Date.now();
     } catch (e) { fim(false); }
   }
-  function carregarCesium() {
+  function carregarCesium(indiceCdn) {
     /* Base absoluta ANTES do Cesium.js: Workers/Assets/Widgets resolvem
-       no CDN, nunca relativos a appassets.androidplatform.net (app). */
+       no CDN, nunca relativos a appassets.androidplatform.net (app).
+       Na TV, um CDN lento/bloqueado não derruba o 3D: espera 60s e
+       tenta o próximo CDN (oficial -> jsDelivr -> unpkg), todos com
+       a mesma versão 1.124 e os mesmos Workers/Assets. */
+    var indice = indiceCdn || 0;
+    CDN = CDNS[indice] || CDNS[0];
+    var carga = ++cargaCesiumAtual;
     window.CESIUM_BASE_URL = CDN;
-    var css = document.createElement("link");
-    css.rel = "stylesheet"; css.href = CDN + "Widgets/widgets.css";
-    document.head.appendChild(css);
+    T(function () {
+      window.__mxCesiumDiagnostico.cdn = CDN;
+      window.__mxCesiumDiagnostico.tentativasCdn = indice + 1;
+    });
+    if (!cssCesiumCarregado[CDN]) {
+      cssCesiumCarregado[CDN] = true;
+      var css = document.createElement("link");
+      css.rel = "stylesheet"; css.href = CDN + "Widgets/widgets.css";
+      document.head.appendChild(css);
+    }
     var s = document.createElement("script");
     s.src = CDN + "Cesium.js";
     s.async = true;
+    function tentarProximoCdn(motivo) {
+      if (carga !== cargaCesiumAtual || viewer) return;
+      if (EH_TV && indice + 1 < CDNS.length) {
+        window.__mxCesium = "carregando-cdn-reserva";
+        carregarCesium(indice + 1);
+      } else {
+        falhar(motivo);
+      }
+    }
     var prazo = setTimeout(function () {
-      if (!viewer) falhar("cdn-lento");
-    }, 15000);
+      if (!viewer) tentarProximoCdn("cdn-lento");
+    }, EH_TV ? 60000 : 15000);
     s.onload = function () {
+      if (carga !== cargaCesiumAtual || viewer) return;
       clearTimeout(prazo);
+      if (typeof Cesium === "undefined") {
+        tentarProximoCdn("cdn-sem-cesium"); return;
+      }
       /* Prova real antes de abrir: worker tem que resolver no CDN
-         oficial absoluto. Se resolver em appassets/relativo, nem
-         tenta o 3D — fallback limpo pro globo canvas. */
+         absoluto escolhido. Se resolver em appassets/relativo, nem
+         tenta o 3D — na TV tenta outro CDN antes do fallback. */
       try {
-        if (typeof Cesium !== "undefined" && Cesium.buildModuleUrl) {
+        if (Cesium.buildModuleUrl) {
           if (Cesium.buildModuleUrl.setBaseUrl) {
             Cesium.buildModuleUrl.setBaseUrl(CDN);
           }
           var prova = String(Cesium.buildModuleUrl(
             "Workers/createGeometry.js") || "");
           window.__mxCesiumWorkerUrl = prova;
-          if (prova.indexOf("https://cesium.com/") !== 0) {
-            falhar("worker-nao-absoluto"); return;
+          if (prova.indexOf(CDN) !== 0) {
+            tentarProximoCdn("worker-nao-absoluto"); return;
           }
         }
-      } catch (e) { falhar("worker-prova"); return; }
-      /* Só abre o 3D se a foto de satélite carregar DE VERDADE neste
-         aparelho (teste de tile com CORS). Esri -> OSM -> fallback
-         pro globo canvas original, nunca globo preto. */
+      } catch (e) { tentarProximoCdn("worker-prova"); return; }
+      /* Foto de satélite: Esri -> OSM. Na TV o teste espera 25s em
+         cada fonte; se o teste não confirmar, ainda abre o Cesium
+         (base azul-oceano, nunca preto) e a vigilância de tiles só
+         cai pro canvas se houver erros reais sustentados. */
+      var prazoTile = EH_TV ? 25000 : 8000;
       testarTile("https://server.arcgisonline.com/ArcGIS/rest/services/" +
           "World_Imagery/MapServer/tile/2/1/1", function (okEsri) {
-        if (okEsri) { fonteImagery = "esri"; T(iniciar) || falhar("iniciar"); return; }
+        if (carga !== cargaCesiumAtual || viewer) return;
+        if (okEsri) {
+          fonteImagery = "esri";
+          T(function () { window.__mxCesiumDiagnostico.imagery = "esri"; });
+          T(iniciar) || falhar("iniciar"); return;
+        }
         testarTile("https://tile.openstreetmap.org/2/1/1.png", function (okOsm) {
-          if (okOsm) { fonteImagery = "osm"; T(iniciar) || falhar("iniciar"); }
-          else falhar("imagery");
-        });
-      });
+          if (carga !== cargaCesiumAtual || viewer) return;
+          if (okOsm) {
+            fonteImagery = "osm";
+            T(function () { window.__mxCesiumDiagnostico.imagery = "osm"; });
+            T(iniciar) || falhar("iniciar");
+          } else if (EH_TV) {
+            fonteImagery = "esri";
+            T(function () {
+              window.__mxCesiumDiagnostico.imagery = "sem-confirmacao-tv";
+            });
+            T(iniciar) || falhar("iniciar");
+          } else {
+            falhar("imagery");
+          }
+        }, prazoTile);
+      }, prazoTile);
     };
-    s.onerror = function () { clearTimeout(prazo); falhar("cdn"); };
+    s.onerror = function () {
+      clearTimeout(prazo);
+      tentarProximoCdn("cdn");
+    };
     document.head.appendChild(s);
   }
 
@@ -1731,13 +1821,14 @@
     return new Cesium.UrlTemplateImageryProvider({
       url: "https://server.arcgisonline.com/ArcGIS/rest/services/" +
         servico + "/MapServer/tile/{z}/{y}/{x}",
-      credit: credito, maximumLevel: 18
+      credit: credito, maximumLevel: EH_TV ? 17 : 18
     });
   }
   function provedorOsm() {
     return new Cesium.UrlTemplateImageryProvider({
       url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-      credit: "© OpenStreetMap contributors", maximumLevel: 19
+      credit: "© OpenStreetMap contributors",
+      maximumLevel: EH_TV ? 18 : 19
     });
   }
 
@@ -1761,7 +1852,9 @@
             viewer.terrainProvider = r[0];
             if (!prediosIon) {
               prediosIon = r[1];
-              try { prediosIon.maximumScreenSpaceError = 24; } catch (e) {}
+              try {
+                prediosIon.maximumScreenSpaceError = EH_TV ? 32 : 24;
+              } catch (e) {}
               viewer.scene.primitives.add(prediosIon);
             }
             ionLigado = true;
@@ -1793,14 +1886,33 @@
 
   function iniciar() {
     if (typeof Cesium === "undefined") return false;
-    try { return iniciarInterno(); }
-    catch (e) { falhar("iniciar:" + (e && e.message || e)); return false; }
+    try { return iniciarInterno(false); }
+    catch (e) {
+      /* TV: se o Viewer nem nascer no perfil leve (WebGL/GPU/memória),
+         tenta uma vez no ultra-leve WebGL1 antes de desistir. */
+      if (EH_TV && !viewer) {
+        T(function () { if (box) box.remove(); });
+        box = null;
+        try { return iniciarInterno(true); }
+        catch (e2) {
+          falhar("iniciar-tv:" + (e2 && e2.message || e2));
+          return false;
+        }
+      }
+      falhar("iniciar:" + (e && e.message || e)); return false;
+    }
   }
-  function iniciarInterno() {
+  function iniciarInterno(baixo) {
+    perfilBaixoTV = !!baixo;
+    T(function () {
+      window.__mxCesiumDiagnostico.perfil = baixo ? "tv-ultra-leve" :
+        (EH_TV ? "tv-leve" : "normal");
+    });
     box = document.createElement("div");
     box.id = "mxCesium";
     box.setAttribute("aria-label", "Globo 3D fotorrealista");
-    box.style.cssText = "position:absolute;inset:0;z-index:1;background:#020611";
+    box.style.cssText = "position:absolute;inset:0;width:100%;height:100%;" +
+      "z-index:1;background:#020611";
     stage.insertBefore(box, canvasOriginal.nextSibling);
 
     viewer = new Cesium.Viewer(box, {
@@ -1813,32 +1925,59 @@
         : provedorEsri("World_Imagery", "Esri, Maxar, Earthstar Geographics")),
       terrainProvider: new Cesium.EllipsoidTerrainProvider(),
       requestRenderMode: false,
-      contextOptions: { webgl: { alpha: false, antialias: true } }
+      targetFrameRate: EH_TV ? (baixo ? 24 : 30) : undefined,
+      contextOptions: {
+        requestWebgl1: !!baixo,
+        allowTextureFilterAnisotropic: !EH_TV,
+        webgl: {
+          alpha: false,
+          antialias: !EH_TV,
+          powerPreference: EH_TV ? "low-power" : "default"
+        }
+      }
     });
     /* Nomes de cidades/países por cima da foto de satélite. */
     T(function () {
-      if (fonteImagery === "osm") return;
+      if (fonteImagery === "osm" || baixo) return;
       var nomes = viewer.imageryLayers.addImageryProvider(
         provedorEsri("Reference/World_Boundaries_and_Places", "Esri"));
       nomes.alpha = 0.92;
     });
-    /* Se a Esri falhar de verdade, cai pro OpenStreetMap. */
-    var errosTile = 0, trocouOsm = false;
-    T(function () {
-      viewer.imageryLayers.get(0).imageryProvider.errorEvent
-        .addEventListener(function () {
-          if (++errosTile > 8 && !trocouOsm && viewer) {
+    /* Imagery: Esri -> OSM se houver erros reais. Na TV a vigilância
+       dura 60s e só derruba pro canvas se nenhum tile ficar pronto
+       E os erros forem sustentados — lentidão sozinha não derruba. */
+    var errosTile = 0, trocouOsm = fonteImagery === "osm";
+    var tilesProntos = false;
+    function vigiarImagery(provedor) {
+      T(function () {
+        provedor.errorEvent.addEventListener(function () {
+          errosTile++;
+          if (!trocouOsm && errosTile > 8 && viewer) {
             trocouOsm = true;
+            errosTile = 0;
             T(function () {
+              window.__mxCesiumDiagnostico.imagery = "osm-reserva";
               viewer.imageryLayers.remove(viewer.imageryLayers.get(0), true);
-              viewer.imageryLayers.addImageryProvider(provedorOsm(), 0);
+              var camada = viewer.imageryLayers.addImageryProvider(
+                provedorOsm(), 0);
+              vigiarImagery(camada.imageryProvider);
             });
           }
         });
-    });
+      });
+    }
+    vigiarImagery(viewer.imageryLayers.get(0).imageryProvider);
 
     var cena = viewer.scene, globo = cena.globe;
-    cena.skyAtmosphere.show = true;
+    /* TV: sem atmosfera/skybox/sol/lua/FXAA/antialias — a foto de
+       satélite continua, o custo de GPU cai muito. */
+    T(function () { cena.skyAtmosphere.show = !EH_TV; });
+    T(function () { if (cena.skyBox) cena.skyBox.show = !EH_TV; });
+    T(function () { if (cena.sun) cena.sun.show = !EH_TV; });
+    T(function () { if (cena.moon) cena.moon.show = !EH_TV; });
+    T(function () {
+      cena.backgroundColor = Cesium.Color.fromCssColorString("#020611");
+    });
     cena.fog.enabled = false;
     /* Sem iluminação dia/noite: ela deixava o globo PRETO no aparelho.
        Foto de satélite sempre visível, igual ao God's Eye de dia. */
@@ -1848,9 +1987,21 @@
     T(function () {
       globo.baseColor = Cesium.Color.fromCssColorString("#0b3d66");
     });
-    globo.maximumScreenSpaceError = window.__mxNoApp ? 3 : 2; /* app: seguro */
-    viewer.resolutionScale = window.__mxNoApp ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
-    T(function () { cena.postProcessStages.fxaa.enabled = !window.__mxNoApp; });
+    globo.maximumScreenSpaceError = baixo ? 6 :
+      (EH_TV ? 4 : (window.__mxNoApp ? 3 : 2));
+    viewer.resolutionScale = baixo ? 0.5 :
+      (EH_TV ? 0.7 : (window.__mxNoApp ? 1 :
+        Math.min(window.devicePixelRatio || 1, 1.5)));
+    T(function () { globo.tileCacheSize = EH_TV ? 50 : 100; });
+    T(function () {
+      if (EH_TV) {
+        globo.preloadAncestors = false;
+        globo.preloadSiblings = false;
+      }
+    });
+    T(function () {
+      cena.postProcessStages.fxaa.enabled = !window.__mxNoApp && !EH_TV;
+    });
     /* Crédito da fonte pequeno, sem cobrir os ícones. */
     T(function () {
       var cred = box.querySelector(".cesium-widget-credits");
@@ -1871,21 +2022,53 @@
     ctrl.maximumZoomDistance = 60000000;
     ctrl.enableTilt = true;
 
+    /* Contexto WebGL perdido na TV: espera restaurar uma vez antes
+       de cair pro canvas. */
     T(function () {
-      viewer.scene.canvas.addEventListener("webglcontextlost", function (ev) {
-        ev.preventDefault(); falhar("webgl-perdido");
+      var perdasWebgl = 0;
+      var telaCesium = viewer.scene.canvas;
+      telaCesium.addEventListener("webglcontextlost", function (ev) {
+        ev.preventDefault();
+        perdasWebgl++;
+        if (EH_TV && perdasWebgl === 1) {
+          window.__mxCesium = "webgl-recuperando-tv";
+          setTimeout(function () {
+            var gl = null;
+            T(function () {
+              gl = telaCesium.getContext("webgl2") ||
+                telaCesium.getContext("webgl");
+            });
+            if (viewer && gl && !gl.isContextLost()) {
+              window.__mxCesium = "ativo";
+              T(function () { viewer.resize(); });
+              T(function () { viewer.scene.requestRender(); });
+            } else if (viewer) {
+              falhar("webgl-perdido");
+            }
+          }, 5000);
+        } else {
+          falhar("webgl-perdido");
+        }
+      });
+      telaCesium.addEventListener("webglcontextrestored", function () {
+        if (viewer) {
+          window.__mxCesium = "ativo";
+          T(function () { viewer.resize(); });
+          T(function () { viewer.scene.requestRender(); });
+        }
       });
     });
     T(function () {
-      var tilesOk = 0;
-      viewer.imageryLayers.get(0).imageryProvider.errorEvent
-        .addEventListener(function () { tilesOk = -999; });
       globo.tileLoadProgressEvent.addEventListener(function (restam) {
-        if (restam === 0) tilesOk = 1;
+        if (restam === 0 && (errosTile === 0 || globo.tilesLoaded)) {
+          tilesProntos = true;
+        }
       });
       setTimeout(function () {
-        if (viewer && tilesOk < 0) falhar("imagery-tiles");
-      }, 12000);
+        if (viewer && !tilesProntos && errosTile > 8) {
+          falhar("imagery-tiles");
+        }
+      }, EH_TV ? 60000 : 12000);
     });
     canvasOriginal.style.visibility = "hidden";
     window.__mxCesium = "ativo";
@@ -1897,7 +2080,14 @@
         token = (typeof window.__mxTokenCesium === "function"
           ? window.__mxTokenCesium() : "") || "";
       } catch (e) {}
-      if (token) aplicarIon(token);
+      if (token && !baixo) {
+        if (EH_TV) {
+          /* Terreno/prédios ion só depois do globo estável na TV. */
+          setTimeout(function () { if (viewer) aplicarIon(token); }, 20000);
+        } else {
+          aplicarIon(token);
+        }
+      }
     });
     ligarControles();
     ligarClique();
@@ -2002,12 +2192,17 @@
   function criarEntidade(p, cat) {
     var visual = VISUAL[cat] || VISUAL.outros;
     var rumo = rumoDe(p);
+    /* TV: modelo 3D nos primeiros aviões (48; ultra-leve 24), os
+       demais seguem como marcador — cockpit funciona em qualquer um. */
+    var tetoModelos = perfilBaixoTV ? 24 : (EH_TV ? 48 : Infinity);
+    var comModelo = cat === "avioes" && modelosAviao < tetoModelos;
+    if (comModelo) modelosAviao++;
     var ent = viewer.entities.add({
       position: posicao(p),
       /* Avião 3D em movimento (modelo CC BY 4.0 do God's Eye View,
          "boeing 747" by zairiq-123, via repo MIT; nariz -X).
          Longe, o billboard continua; perto, o modelo aparece. */
-      model: cat === "avioes" ? {
+      model: comModelo ? {
         uri: "https://raw.githubusercontent.com/uhrichsam4/gods-eye-view/main/public/models/airplane.glb",
         scale: 1, minimumPixelSize: 56, maximumScale: 600,
         distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 12000000)
@@ -2027,7 +2222,7 @@
         scaleByDistance: new Cesium.NearFarScalar(2e5, 1.15, 2.2e7, 0.55),
         disableDepthTestDistance: cat === "satelites" ? 0 : 4000000
       },
-      label: (cat === "cidades" || cat === "avioes") ? {
+      label: (cat === "cidades" || (cat === "avioes" && !EH_TV)) ? {
         text: String(p.name || "").slice(0, 26),
         font: "600 12px system-ui",
         fillColor: Cesium.Color.WHITE,
@@ -2039,6 +2234,7 @@
       } : undefined
     });
     ent.mxPonto = p;
+    ent.mxModelo = comModelo;
     return ent;
   }
 
@@ -2192,6 +2388,8 @@
     Object.keys(entidades).forEach(function (id) {
       if (vistos[id]) return;
       T(function () {
+        if (entidades[id].ent && entidades[id].ent.mxModelo &&
+            modelosAviao > 0) modelosAviao--;
         viewer.entities.remove(entidades[id].ent);
         if (entidades[id].trilha) viewer.entities.remove(entidades[id].trilha);
       });
@@ -2493,16 +2691,36 @@
   /* Qualquer erro de worker/appassets depois de abrir: fallback
      limpo pro canvas, sem página de erro visível. */
   T(function () {
+    var errosWorker = 0;
     var vigiarErro = function (ev) {
       var msg = String((ev && (ev.message || ev.reason)) || "");
-      if (/appassets|ERR_NAME_NOT_RESOLVED|Worker/i.test(msg) && viewer) {
+      if (!viewer) return;
+      if (/appassets|ERR_NAME_NOT_RESOLVED/i.test(msg)) {
         falhar("erro-worker");
+      } else if (/Worker/i.test(msg)) {
+        /* Na TV, um erro isolado de worker/modelo não derruba o
+           globo que já abriu; só falha repetida derruba. */
+        if (!EH_TV || ++errosWorker > 3) falhar("erro-worker");
       }
     };
     window.addEventListener("error", vigiarErro);
     window.addEventListener("unhandledrejection", vigiarErro);
   });
-  carregarCesium();
+  /* TV: se o palco ainda estiver sem tamanho no primeiro instante,
+     espera o layout assentar (até 30s) em vez de o Cesium nascer
+     com largura zero e cair pro canvas. */
+  if (EH_TV && (!stage.clientWidth || !stage.clientHeight)) {
+    var esperaPalco = 0;
+    var timerPalco = setInterval(function () {
+      esperaPalco += 500;
+      if ((stage.clientWidth && stage.clientHeight) || esperaPalco >= 30000) {
+        clearInterval(timerPalco);
+        carregarCesium();
+      }
+    }, 500);
+  } else {
+    carregarCesium();
+  }
 })();
 
 /* ===== Câmeras públicas por país (fontes do God's Eye View, MIT) =====
