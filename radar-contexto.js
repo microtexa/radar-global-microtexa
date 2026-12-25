@@ -1,14 +1,10 @@
-/* Radar Global Microtexa — acréscimos NO CONTEXTO (sem painel solto,
-   sem mudar design/cor/layout original).
-   - Capitais e cidades famosas como marcadores no próprio globo (canvas
-     original); tocar abre o painel original do ponto.
-   - Zoom máximo no globo entra nas ruas (OpenStreetMap, mesmo mapa
-     Leaflet já usado no Radar), igual aproximar no Google Earth.
-   - Navios AIS reais ganham nome, tipo de navio e comprimento
-     (metadados públicos Fintraffic/Digitraffic), ícone proporcional.
-   O walkie-talkie já existe dentro da aba Comunicador/Rádio original
-   (segurar pra falar) e o avião 3D já existe na página principal;
-   nada disso é duplicado aqui. Nenhuma chave de API neste arquivo. */
+/* Radar Global Microtexa — contexto + God's Eye View integrado.
+   Ideias/camadas do God's Eye View (MIT, © Bilawal Sidhu,
+   github.com/uhrichsam4/gods-eye-view) trazidas pras camadas/menus/
+   painéis originais do Radar, sem painel solto e sem mudar design/cor.
+   Fontes grátis sem chave: NASA Blue Marble, CelesTrak, adsb.lol,
+   Launch Library 2, TfL Open Data, Open-Meteo, OpenStreetMap,
+   Digitraffic. Nenhuma chave de API neste arquivo. */
 (function () {
   "use strict";
 
@@ -245,4 +241,474 @@
   }
   setTimeout(enrichShips, 4000);
   setInterval(enrichShips, 20000);
+
+  /* ===== God's Eye View (MIT, Bilawal Sidhu) — ideias integradas NO
+     CONTEXTO do Radar, sem painel solto e sem mudar design/cor.
+     Código original nosso a partir das fontes públicas documentadas em
+     DATA_SOURCES.md do repo; nenhum código copiado. Cada módulo em
+     try/catch: se falhar, o Radar original continua com o mundo. ===== */
+  function gevTry(fn) { try { fn(); } catch (e) { /* módulo opcional */ } }
+  function gevFlag(k) { return !!(window.mxFlags && window.mxFlags[k]); }
+  function gevRefresh() { gevTry(function () { rebuild19(); legend19(); }); }
+  function gevAddPoints(pts) {
+    var fresh = pts.filter(function (p) {
+      return isFinite(p.lat) && isFinite(p.lng) &&
+        !layerPoints.some(function (q) { return q._gev && q._gev === p._gev; });
+    });
+    if (!fresh.length) return 0;
+    layerPoints = fresh.concat(layerPoints);
+    gevRefresh();
+    return fresh.length;
+  }
+  function gevDistKm(a, b, c, d) {
+    var R = 6371, p = Math.PI / 180;
+    var x = Math.sin((c - a) * p / 2), y = Math.sin((d - b) * p / 2);
+    var h = x * x + Math.cos(a * p) * Math.cos(c * p) * y * y;
+    return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+
+  /* --- Mundo mais realista: textura Blue Marble (NASA, via three-globe
+     no jsDelivr, CORS aberto). Se falhar, fica a textura original. --- */
+  gevTry(function () {
+    var im = new Image();
+    im.crossOrigin = "anonymous";
+    im.onload = function () {
+      gevTry(function () { tex = texture(im); });
+    };
+    im.src = "https://cdn.jsdelivr.net/npm/three-globe/example/img/earth-blue-marble.jpg";
+  });
+
+  /* --- Sensor looks + HUD + detecção + compartilhar/reset/voz:
+     controles dentro da barra do modal Camadas existente. --- */
+  var gevSensor = "normal", gevHud = false, gevDetect = false;
+  try {
+    gevSensor = localStorage.getItem("gevSensor") || "normal";
+    gevHud = localStorage.getItem("gevHud") === "1";
+    gevDetect = localStorage.getItem("gevDetect") === "1";
+  } catch (e) {}
+  var GEV_FILTERS = {
+    normal: "",
+    nvg: "grayscale(1) sepia(1) hue-rotate(65deg) saturate(3.2) brightness(1.05) contrast(1.1)",
+    flir: "grayscale(1) invert(1) sepia(1) hue-rotate(-35deg) saturate(3.4) contrast(1.15)",
+    noir: "grayscale(1) contrast(1.18) brightness(1.02)",
+    crt: "contrast(1.22) saturate(1.35) brightness(1.04)"
+  };
+  function gevApplySensor() {
+    gevTry(function () {
+      cv.style.filter = GEV_FILTERS[gevSensor] || "";
+      localStorage.setItem("gevSensor", gevSensor);
+    });
+  }
+  gevApplySensor();
+
+  var hudBox = null;
+  function gevDrawHud() {
+    if (!gevHud) { if (hudBox) hudBox.style.display = "none"; return; }
+    if (!hudBox && stage) {
+      hudBox = document.createElement("div");
+      hudBox.setAttribute("aria-label", "HUD tático");
+      hudBox.style.cssText = "position:absolute;top:8px;right:8px;z-index:6;pointer-events:none;" +
+        "background:rgba(6,21,42,.72);border:1px solid #274159;border-radius:9px;padding:6px 9px;" +
+        "color:#abfff3;font:600 12px/1.5 ui-monospace,monospace;text-align:right";
+      stage.appendChild(hudBox);
+    }
+    if (!hudBox) return;
+    hudBox.style.display = "block";
+    var d = new Date();
+    var utc = ("0" + d.getUTCHours()).slice(-2) + ":" + ("0" + d.getUTCMinutes()).slice(-2) +
+      ":" + ("0" + d.getUTCSeconds()).slice(-2) + " UTC";
+    hudBox.textContent = "◎ " + lat.toFixed(2) + "°, " + lon.toFixed(2) + "°  •  zoom " +
+      zoom.toFixed(2) + "x  •  " + utc;
+  }
+  setInterval(function () { gevTry(gevDrawHud); }, 500);
+
+  /* Detecção: caixas + rótulo nos pontos visíveis das camadas ativas. */
+  function gevDrawDetect() {
+    if (!gevDetect || typeof drawOrder === "undefined") return;
+    var n = 0;
+    ctx.save();
+    ctx.font = "600 10px ui-monospace,monospace";
+    for (var i = 0; i < drawOrder.length && n < 70; i++) {
+      var e = drawOrder[i], p = proj(e.lat, e.lng);
+      if (p[2] <= 0.08 || p[0] < 0 || p[1] < 0 || p[0] > cv.clientWidth || p[1] > cv.clientHeight) continue;
+      ctx.strokeStyle = "rgba(46,228,184,.85)"; ctx.lineWidth = 1;
+      ctx.strokeRect(p[0] - 9, p[1] - 9, 18, 18);
+      ctx.fillStyle = "rgba(232,244,255,.92)";
+      ctx.fillText(String(e.name || "").slice(0, 22), p[0] + 11, p[1] - 6);
+      n++;
+    }
+    ctx.restore();
+  }
+
+  /* Acompanhar alvo (click-to-track) + trilha, no painel do ponto. */
+  var gevTrack = null, gevTrail = [];
+  function gevDrawTrack() {
+    if (!gevTrack) return;
+    gevTry(function () {
+      target = gevTrack; /* globo segue o alvo, como no God's Eye */
+      var lastP = gevTrail[gevTrail.length - 1];
+      if (!lastP || gevDistKm(lastP[0], lastP[1], gevTrack.lat, gevTrack.lng) > 2) {
+        gevTrail.push([gevTrack.lat, gevTrack.lng]);
+        if (gevTrail.length > 240) gevTrail.shift();
+      }
+      if (gevTrail.length > 1) {
+        ctx.save();
+        ctx.strokeStyle = "rgba(255,213,79,.9)"; ctx.lineWidth = 1.8;
+        ctx.setLineDash([5, 4]); ctx.beginPath();
+        var pen = false;
+        gevTrail.forEach(function (q) {
+          var p = proj(q[0], q[1]);
+          if (p[2] <= 0.02) { pen = false; return; }
+          if (!pen) ctx.moveTo(p[0], p[1]); else ctx.lineTo(p[0], p[1]);
+          pen = true;
+        });
+        ctx.stroke(); ctx.restore();
+      }
+    });
+  }
+
+  /* Botões no painel original do ponto: acompanhar, contatos 250 km,
+     clima aqui (Open-Meteo), compartilhar esta vista. */
+  if (content && typeof MutationObserver !== "undefined") {
+    new MutationObserver(function () {
+      gevTry(function () {
+        if (!point || content.querySelector("[data-gev-panel]")) return;
+        var h = content.querySelector("h3");
+        if (!h) return;
+        var box = document.createElement("div");
+        box.setAttribute("data-gev-panel", "1");
+        box.className = "row";
+        var alvo = point;
+        var bTrack = document.createElement("button");
+        bTrack.type = "button";
+        bTrack.textContent = gevTrack === alvo ? "⏸ Parar de acompanhar" : "🎯 Acompanhar alvo";
+        bTrack.onclick = function () {
+          if (gevTrack === alvo) { gevTrack = null; gevTrail = []; }
+          else { gevTrack = alvo; gevTrail = [[alvo.lat, alvo.lng]]; spin(false); }
+          bTrack.textContent = gevTrack === alvo ? "⏸ Parar de acompanhar" : "🎯 Acompanhar alvo";
+        };
+        var bNear = document.createElement("button");
+        bNear.type = "button"; bNear.textContent = "📡 Contatos 250 km";
+        bNear.onclick = function () {
+          var all = layerPoints.concat(typeof events !== "undefined" ? events : []);
+          var near = all.filter(function (e) {
+            return e !== alvo && isFinite(e.lat) &&
+              gevDistKm(alvo.lat, alvo.lng, e.lat, e.lng) <= 250;
+          }).sort(function (a, b) {
+            return gevDistKm(alvo.lat, alvo.lng, a.lat, a.lng) -
+              gevDistKm(alvo.lat, alvo.lng, b.lat, b.lng);
+          }).slice(0, 12);
+          var list = document.createElement("div");
+          list.innerHTML = "<p><strong>Contatos até 250 km:</strong> " +
+            (near.length ? "" : "nenhum nas camadas ativas.") + "</p>";
+          near.forEach(function (e) {
+            var b = document.createElement("button");
+            b.type = "button"; b.className = "wide";
+            b.textContent = (e.kind ? e.kind + " • " : "") + (e.name || "Ponto") +
+              " — " + Math.round(gevDistKm(alvo.lat, alvo.lng, e.lat, e.lng)) + " km";
+            b.onclick = function () { gevTry(function () { openEvent(e); }); };
+            list.appendChild(b);
+          });
+          box.appendChild(list);
+        };
+        var bWx = document.createElement("button");
+        bWx.type = "button"; bWx.textContent = "🌡️ Clima aqui";
+        bWx.onclick = function () {
+          bWx.textContent = "🌡️ Consultando…";
+          fetch("https://api.open-meteo.com/v1/forecast?latitude=" + alvo.lat +
+            "&longitude=" + alvo.lng +
+            "&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code",
+            { credentials: "omit" })
+            .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+            .then(function (d) {
+              var c = d.current || {};
+              bWx.textContent = "🌡️ " + c.temperature_2m + "°C • umidade " +
+                c.relative_humidity_2m + "% • vento " + c.wind_speed_10m +
+                " km/h (Open-Meteo)";
+            })
+            .catch(function () { bWx.textContent = "🌡️ Clima indisponível agora"; });
+        };
+        box.appendChild(bTrack); box.appendChild(bNear); box.appendChild(bWx);
+        content.appendChild(box);
+      });
+    }).observe(content, { childList: true, subtree: false });
+  }
+
+  /* Controles God's Eye dentro do modal Camadas existente. */
+  function gevShareUrl() {
+    var u = new URL(location.href);
+    u.searchParams.set("lat", lat.toFixed(2));
+    u.searchParams.set("lon", lon.toFixed(2));
+    u.searchParams.set("zoom", zoom.toFixed(2));
+    u.searchParams.set("sensor", gevSensor);
+    return u.toString();
+  }
+  gevTry(function () {
+    var q = new URLSearchParams(location.search);
+    if (q.get("sensor") && GEV_FILTERS[q.get("sensor")] !== undefined) {
+      gevSensor = q.get("sensor"); gevApplySensor();
+    }
+    if (isFinite(+q.get("lat")) && q.get("lat")) lat = clamp(+q.get("lat"), -83, 83);
+    if (isFinite(+q.get("lon")) && q.get("lon")) lon = wrap(+q.get("lon"));
+    if (isFinite(+q.get("zoom")) && q.get("zoom")) zoomAim = clamp(+q.get("zoom"), 0.7, 4);
+  });
+  if (typeof MutationObserver !== "undefined") {
+    new MutationObserver(function () {
+      gevTry(function () {
+        var shell = document.getElementById("mxmodal");
+        if (!shell || shell.querySelector("[data-gev-bar]")) return;
+        var bar = shell.querySelector(".row");
+        if (!bar) return;
+        var wrapBox = document.createElement("span");
+        wrapBox.setAttribute("data-gev-bar", "1");
+        wrapBox.style.cssText = "display:inline-flex;gap:6px;flex-wrap:wrap;align-items:center";
+        var sel = document.createElement("select");
+        sel.setAttribute("aria-label", "Sensor do globo");
+        [["normal", "👁️ Sensor: Normal"], ["nvg", "🟢 NVG noturno"],
+         ["flir", "🔥 FLIR térmico"], ["noir", "⬛ Noir"], ["crt", "📺 CRT"]]
+          .forEach(function (o) {
+            var op = document.createElement("option");
+            op.value = o[0]; op.textContent = o[1];
+            if (o[0] === gevSensor) op.selected = true;
+            sel.appendChild(op);
+          });
+        sel.onchange = function () { gevSensor = sel.value; gevApplySensor(); };
+        var bHud = document.createElement("button");
+        bHud.type = "button"; bHud.textContent = "🎖️ HUD " + (gevHud ? "ligado" : "desligado");
+        bHud.onclick = function () {
+          gevHud = !gevHud;
+          try { localStorage.setItem("gevHud", gevHud ? "1" : "0"); } catch (e) {}
+          bHud.textContent = "🎖️ HUD " + (gevHud ? "ligado" : "desligado");
+          gevDrawHud();
+        };
+        var bDet = document.createElement("button");
+        bDet.type = "button"; bDet.textContent = "🟩 Detecção " + (gevDetect ? "ligada" : "desligada");
+        bDet.onclick = function () {
+          gevDetect = !gevDetect;
+          try { localStorage.setItem("gevDetect", gevDetect ? "1" : "0"); } catch (e) {}
+          bDet.textContent = "🟩 Detecção " + (gevDetect ? "ligada" : "desligada");
+        };
+        var bShare = document.createElement("button");
+        bShare.type = "button"; bShare.textContent = "🔗 Copiar link desta vista";
+        bShare.onclick = function () {
+          var url = gevShareUrl();
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(url).then(function () {
+              bShare.textContent = "🔗 Link copiado!";
+            }, function () { bShare.textContent = url; });
+          } else bShare.textContent = url;
+        };
+        var bReset = document.createElement("button");
+        bReset.type = "button"; bReset.textContent = "🌍 Reset globo";
+        bReset.onclick = function () {
+          gevTrack = null; gevTrail = [];
+          var home = document.getElementById("home");
+          if (home) home.click();
+        };
+        var bVoice = document.createElement("button");
+        bVoice.type = "button"; bVoice.textContent = "🎙️ Voz";
+        bVoice.title = "Diga: aproximar, afastar, reset, sensor noturno, sensor normal";
+        bVoice.onclick = function () {
+          var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+          if (!SR) { bVoice.textContent = "🎙️ Voz não suportada aqui"; return; }
+          var rec = new SR();
+          rec.lang = "pt-BR"; rec.interimResults = false;
+          bVoice.textContent = "🎙️ Ouvindo…";
+          rec.onresult = function (ev) {
+            var said = (ev.results[0][0].transcript || "").toLowerCase();
+            bVoice.textContent = "🎙️ “" + said + "”";
+            if (/aproxim|zoom in|chega/.test(said)) zoomAim = Math.min(4, zoomAim * 1.4);
+            else if (/afast|zoom out|longe/.test(said)) zoomAim = Math.max(0.7, zoomAim / 1.4);
+            else if (/reset|in[ií]cio|globo/.test(said)) bReset.onclick();
+            else if (/noturno|nvg|verde/.test(said)) { gevSensor = "nvg"; sel.value = "nvg"; gevApplySensor(); }
+            else if (/t[ée]rmico|flir|calor/.test(said)) { gevSensor = "flir"; sel.value = "flir"; gevApplySensor(); }
+            else if (/normal/.test(said)) { gevSensor = "normal"; sel.value = "normal"; gevApplySensor(); }
+            else if (/hud/.test(said)) bHud.onclick();
+          };
+          rec.onerror = function () { bVoice.textContent = "🎙️ Não ouvi, tenta de novo"; };
+          rec.onend = function () {
+            if (bVoice.textContent === "🎙️ Ouvindo…") bVoice.textContent = "🎙️ Voz";
+          };
+          rec.start();
+        };
+        wrapBox.appendChild(sel); wrapBox.appendChild(bHud); wrapBox.appendChild(bDet);
+        wrapBox.appendChild(bShare); wrapBox.appendChild(bReset); wrapBox.appendChild(bVoice);
+        bar.appendChild(wrapBox);
+      });
+    }).observe(document.body, { childList: true, subtree: false });
+  }
+
+  /* --- Satélites ao vivo (CelesTrak TLE + satellite.js, grátis sem
+     chave) na camada Satélites existente. --- */
+  var gevSatLoaded = false, gevSatrecs = [];
+  function gevLoadSats() {
+    if (gevSatLoaded || !gevFlag("satelites")) return;
+    gevSatLoaded = true;
+    var start = function () {
+      if (typeof satellite === "undefined") return;
+      ["stations", "weather"].forEach(function (group) {
+        fetch("https://celestrak.org/NORAD/elements/gp.php?GROUP=" + group + "&FORMAT=TLE",
+          { credentials: "omit" })
+          .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+          .then(function (tle) {
+            var lines = tle.split(/\r?\n/).map(function (x) { return x.trim(); }).filter(Boolean);
+            for (var i = 0; i + 2 < lines.length && gevSatrecs.length < 80; i += 3) {
+              gevTry(function () {
+                gevSatrecs.push({
+                  name: lines[i].replace(/^0 /, ""),
+                  rec: satellite.twoline2satrec(lines[i + 1], lines[i + 2])
+                });
+              });
+            }
+            gevUpdateSats();
+          })
+          .catch(function () { /* sem TLE, camada original continua */ });
+      });
+    };
+    if (typeof satellite !== "undefined") { start(); return; }
+    var s = document.createElement("script");
+    s.src = "https://cdn.jsdelivr.net/npm/satellite.js@5.0.0/dist/satellite.min.js";
+    s.onload = start;
+    document.head.appendChild(s);
+  }
+  function gevUpdateSats() {
+    if (!gevFlag("satelites") || typeof satellite === "undefined" || !gevSatrecs.length) return;
+    var now = new Date(), gmst = satellite.gstime(now), pts = [];
+    gevSatrecs.forEach(function (s) {
+      gevTry(function () {
+        var pv = satellite.propagate(s.rec, now);
+        if (!pv.position) return;
+        var geo = satellite.eciToGeodetic(pv.position, gmst);
+        var vel = pv.velocity ?
+          Math.sqrt(pv.velocity.x * pv.velocity.x + pv.velocity.y * pv.velocity.y +
+            pv.velocity.z * pv.velocity.z) : 0;
+        pts.push({
+          _gev: "sat-" + s.name, layer: "satelites",
+          lat: satellite.degreesLat(geo.latitude),
+          lng: satellite.degreesLong(geo.longitude),
+          name: s.name, kind: "🛰️ Satélite ao vivo",
+          description: "Altitude " + Math.round(geo.height) + " km • velocidade " +
+            vel.toFixed(2) + " km/s. Posição propagada do TLE atual (SGP4).",
+          source: "CelesTrak (celestrak.org) • TLE público",
+          time: now.getTime(), paint: palette.satelites
+        });
+      });
+    });
+    /* Atualiza posições dos já inseridos e insere os novos. */
+    pts.forEach(function (p) {
+      var old = layerPoints.find(function (q) { return q._gev === p._gev; });
+      if (old) { old.lat = p.lat; old.lng = p.lng; old.description = p.description; old.time = p.time; }
+    });
+    gevAddPoints(pts);
+  }
+  setInterval(function () { gevTry(gevLoadSats); gevTry(gevUpdateSats); }, 8000);
+  setTimeout(function () { gevTry(gevLoadSats); }, 3000);
+
+  /* --- Voos militares ao vivo (adsb.lol, grátis) na camada Aviões. --- */
+  var gevMilAt = 0;
+  function gevLoadMil() {
+    if (!gevFlag("avioes") || Date.now() - gevMilAt < 60000) return;
+    gevMilAt = Date.now();
+    fetch("https://api.adsb.lol/v2/mil", { credentials: "omit" })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (d) {
+        var pts = (d.ac || []).filter(function (a) {
+          return isFinite(a.lat) && isFinite(a.lon) && a.alt_baro !== "ground";
+        }).slice(0, 140).map(function (a) {
+          return {
+            _gev: "mil-" + a.hex, layer: "avioes", lat: a.lat, lng: a.lon,
+            name: (a.flight || a.r || a.hex || "Militar").trim(),
+            kind: "🎖️ Voo militar ao vivo",
+            description: "Tipo " + (a.t || "—") + " • altitude " +
+              (isFinite(a.alt_baro) ? Math.round(a.alt_baro * 0.3048) + " m" : "—") +
+              " • velocidade " + (isFinite(a.gs) ? Math.round(a.gs * 1.852) + " km/h" : "—") +
+              " • rumo " + (isFinite(a.track) ? Math.round(a.track) + "°" : "—") + ".",
+            source: "adsb.lol (ODbL) • ADS-B público",
+            time: Date.now(), paint: palette.avioes
+          };
+        });
+        pts.forEach(function (p) {
+          var old = layerPoints.find(function (q) { return q._gev === p._gev; });
+          if (old) { old.lat = p.lat; old.lng = p.lng; old.description = p.description; old.time = p.time; }
+        });
+        gevAddPoints(pts);
+      })
+      .catch(function () { /* sem adsb.lol, aviões originais continuam */ });
+  }
+  setInterval(function () { gevTry(gevLoadMil); }, 20000);
+  setTimeout(function () { gevTry(gevLoadMil); }, 5000);
+
+  /* --- Lançamentos espaciais próximos (Launch Library 2, grátis) na
+     camada Espaçoportos existente. --- */
+  var gevLaunchAt = 0;
+  function gevLoadLaunches() {
+    if (!gevFlag("espaco") || Date.now() - gevLaunchAt < 1800000) return;
+    gevLaunchAt = Date.now();
+    fetch("https://ll.thespacedevs.com/2.3.0/launches/upcoming/?limit=12",
+      { credentials: "omit" })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (d) {
+        var pts = (d.results || []).filter(function (l) {
+          return l.pad && isFinite(+l.pad.latitude) && isFinite(+l.pad.longitude);
+        }).map(function (l) {
+          return {
+            _gev: "launch-" + l.id, layer: "espaco",
+            lat: +l.pad.latitude, lng: +l.pad.longitude,
+            name: "🚀 " + l.name, kind: "Lançamento próximo",
+            description: "Previsto para " + new Date(l.net).toLocaleString("pt-BR") +
+              " • " + (l.pad.name || "") + ", " +
+              ((l.pad.location && l.pad.location.name) || "") +
+              " • status: " + ((l.status && l.status.name) || "—") + ".",
+            source: "Launch Library 2 — The Space Devs",
+            time: Date.parse(l.net), url: l.url || "", paint: palette.espaco
+          };
+        });
+        gevAddPoints(pts);
+      })
+      .catch(function () { /* limite da API: camada original continua */ });
+  }
+  setInterval(function () { gevTry(gevLoadLaunches); }, 60000);
+  setTimeout(function () { gevTry(gevLoadLaunches); }, 6000);
+
+  /* --- Câmeras públicas oficiais de trânsito (TfL Londres, grátis)
+     na camada Câmeras existente. Só públicas/oficiais. --- */
+  var gevCamAt = 0;
+  function gevLoadCams() {
+    if (!gevFlag("cameras") || Date.now() - gevCamAt < 900000) return;
+    gevCamAt = Date.now();
+    fetch("https://api.tfl.gov.uk/Place/Type/JamCam", { credentials: "omit" })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (rows) {
+        var pts = (rows || []).filter(function (c) {
+          return isFinite(c.lat) && isFinite(c.lon);
+        }).slice(0, 160).map(function (c) {
+          var img = "";
+          (c.additionalProperties || []).forEach(function (p) {
+            if (p.key === "imageUrl") img = p.value;
+          });
+          return {
+            _gev: "tfl-" + c.id, layer: "cameras", lat: c.lat, lng: c.lon,
+            name: "📹 " + (c.commonName || "Câmera TfL"),
+            kind: "Câmera pública • Londres",
+            description: "Câmera oficial de trânsito de Londres (TfL JamCam)." +
+              (img ? " Imagem atual no registro original." : ""),
+            source: "Powered by TfL Open Data",
+            url: img || "https://tfl.gov.uk", paint: palette.cameras
+          };
+        });
+        gevAddPoints(pts);
+      })
+      .catch(function () { /* sem TfL, câmeras originais continuam */ });
+  }
+  setInterval(function () { gevTry(gevLoadCams); }, 60000);
+  setTimeout(function () { gevTry(gevLoadCams); }, 7000);
+
+  /* Desenho extra por cima do globo original (detecção + trilha). */
+  var gevPrevDraw = draw;
+  draw = function (t) {
+    gevPrevDraw(t);
+    gevTry(gevDrawDetect);
+    gevTry(gevDrawTrack);
+  };
+
 })();
