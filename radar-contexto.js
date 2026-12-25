@@ -1414,11 +1414,54 @@
     });
     return melhorD <= maxGraus ? melhor : null;
   }
+  /* --- Cockpit: matemática pura (testável fora do navegador) ---
+     Recriado no contexto do Radar a partir da ideia do cockpit do
+     God's Eye View (MIT, © Bilawal Sidhu,
+     github.com/uhrichsam4/gods-eye-view): câmera dentro do voo
+     rastreado, terreno real embaixo, HUD próprio, Esc sai.
+     Nenhum código copiado; implementação nossa sobre o Cesium que
+     o Radar já usa. */
+  function clampNum(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+  function deltaAngulo(de, para) {
+    var d = (para - de) % 360;
+    if (d > 180) d -= 360;
+    if (d < -180) d += 360;
+    return d;
+  }
+  function lerpAngulo(de, para, t) {
+    if (!isFinite(de)) return para;
+    if (!isFinite(para)) return de;
+    var v = de + deltaAngulo(de, para) * clampNum(t, 0, 1);
+    return ((v % 360) + 360) % 360;
+  }
+  /* Inclinação estimada da curva: rumo mudando = asa inclinada.
+     Sem dado de roll no ADS-B aberto, é estimativa declarada. */
+  function bankDeTaxa(taxaGrausSeg) {
+    if (!isFinite(taxaGrausSeg)) return 0;
+    return clampNum(taxaGrausSeg * 6, -25, 25);
+  }
+  function pitchDeTaxa(metrosSeg) {
+    if (!isFinite(metrosSeg)) return 0;
+    return clampNum(metrosSeg * 0.35, -8, 8);
+  }
+  function velocidadeDe(p) {
+    if (!p) return NaN;
+    if (isFinite(p.spd)) return p.spd;
+    return num(p.description, /velocidade\s*([\d.,]+)\s*km\/h/i);
+  }
+  function ehAviao(p) {
+    return !!(p && isFinite(p.lat) && isFinite(p.lng) &&
+      (p.layer === "avioes" ||
+       /avi[ãa]o|voo militar|flight/i.test((p.kind || "") + " " + (p.name || ""))));
+  }
   if (typeof module !== "undefined" && module.exports) {
     module.exports.cesium = { LIMITES: LIMITES, altitudeDe: altitudeDe,
       rumoDe: rumoDe, categoriaDe: categoriaDe, chaveCamada: chaveCamada,
       visivelNaCamada: visivelNaCamada, idDe: idDe, limitar: limitar,
-      paisMaisPerto: paisMaisPerto };
+      paisMaisPerto: paisMaisPerto, deltaAngulo: deltaAngulo,
+      lerpAngulo: lerpAngulo, bankDeTaxa: bankDeTaxa,
+      pitchDeTaxa: pitchDeTaxa, velocidadeDe: velocidadeDe,
+      ehAviao: ehAviao };
   }
   if (typeof document === "undefined") return;
 
@@ -2049,6 +2092,267 @@
   });
   window.addEventListener("pageshow", function () {
     T(function () { sincronizar(true); });
+  });
+
+  /* ===== Cockpit ao vivo (primeira pessoa) =====
+     Tocar num avião -> botão no painel do ponto -> câmera dentro do
+     voo no globo Cesium, seguindo posição/rumo reais (OpenSky/
+     adsb.lol já nas camadas), HUD com horizonte artificial,
+     altitude, velocidade, rumo e nome do voo. Sair (botão ou Esc)
+     volta à vista anterior do globo. Sem painel solto: o HUD só
+     existe durante o cockpit e some ao sair. Tetos pro celular:
+     câmera a ~30 fps, texto do HUD 4x/s, horizonte redesenhado
+     junto, nenhuma entidade nova no Cesium. */
+  var cockpit = null; /* {ponto, hud, raf, salvo, ent, ...} */
+  function fmtNum(v, un) {
+    return isFinite(v) ? Math.round(v).toLocaleString("pt-BR") + un : "—";
+  }
+  function acharEntidade(p) {
+    var achada = null;
+    Object.keys(entidades).forEach(function (id) {
+      var reg = entidades[id];
+      if (reg && reg.ent && reg.ent.mxPonto === p) achada = reg.ent;
+    });
+    return achada;
+  }
+  function esconderModelo(ent, esconder) {
+    if (!ent) return;
+    ["model", "billboard", "label"].forEach(function (k) {
+      T(function () { if (ent[k]) ent[k].show = !esconder; });
+    });
+  }
+  function criarHud(p) {
+    var hud = document.createElement("section");
+    hud.id = "cockpit-hud";
+    hud.setAttribute("aria-label", "Aircraft cockpit view");
+    hud.style.cssText = "position:absolute;inset:0;z-index:6;pointer-events:none;" +
+      "font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#7dffb0;" +
+      "text-shadow:0 0 6px rgba(0,0,0,.85),0 1px 2px #000";
+    function caixa(css) {
+      var d = document.createElement("div");
+      d.style.cssText = "position:absolute;background:rgba(2,18,10,.42);" +
+        "border:1px solid rgba(125,255,176,.55);border-radius:10px;" +
+        "padding:6px 10px;box-sizing:border-box;" + css;
+      hud.appendChild(d);
+      return d;
+    }
+    var topo = caixa("top:10px;left:10px;right:10px;display:flex;gap:10px;" +
+      "align-items:center;justify-content:space-between;pointer-events:none");
+    var titulo = document.createElement("div");
+    titulo.style.cssText = "min-width:0;overflow:hidden;text-overflow:ellipsis;" +
+      "white-space:nowrap;font-size:15px;font-weight:700";
+    titulo.textContent = "🛩️ " + (p.name || "Voo");
+    var sair = document.createElement("button");
+    sair.type = "button";
+    sair.textContent = "✕ Sair do cockpit";
+    sair.style.cssText = "pointer-events:auto;flex:0 0 auto;background:rgba(2,18,10,.75);" +
+      "color:#7dffb0;border:1px solid rgba(125,255,176,.7);border-radius:9px;" +
+      "padding:9px 12px;font:inherit;font-size:13px;cursor:pointer";
+    sair.onclick = function () { sairCockpit(); };
+    topo.appendChild(titulo); topo.appendChild(sair);
+    var altBox = caixa("left:10px;top:50%;transform:translateY(-50%);text-align:center");
+    altBox.innerHTML = "<div style='font-size:11px;opacity:.85'>ALTITUDE</div>" +
+      "<div data-cp='alt' style='font-size:19px;font-weight:700'>—</div>";
+    var velBox = caixa("right:10px;top:50%;transform:translateY(-50%);text-align:center");
+    velBox.innerHTML = "<div style='font-size:11px;opacity:.85'>VELOCIDADE</div>" +
+      "<div data-cp='vel' style='font-size:19px;font-weight:700'>—</div>";
+    var rumoBox = caixa("left:50%;bottom:12px;transform:translateX(-50%);text-align:center;min-width:190px");
+    rumoBox.innerHTML = "<div data-cp='rumo' style='font-size:17px;font-weight:700'>RUMO —</div>" +
+      "<div data-cp='estado' style='font-size:11px;opacity:.9'>voo ao vivo • Esc sai</div>";
+    var cv = document.createElement("canvas");
+    cv.width = 230; cv.height = 150;
+    cv.setAttribute("aria-label", "Horizonte artificial");
+    cv.style.cssText = "position:absolute;left:50%;top:50%;" +
+      "transform:translate(-50%,-50%);width:min(230px,52vw);height:auto";
+    hud.appendChild(cv);
+    stage.appendChild(hud);
+    return { hud: hud, titulo: titulo, cv: cv,
+      alt: altBox.querySelector("[data-cp='alt']"),
+      vel: velBox.querySelector("[data-cp='vel']"),
+      rumo: rumoBox.querySelector("[data-cp='rumo']"),
+      estado: rumoBox.querySelector("[data-cp='estado']") };
+  }
+  function desenharHorizonte(cv, bankGraus, pitchGraus) {
+    var c = cv.getContext("2d"), W = cv.width, H = cv.height;
+    c.clearRect(0, 0, W, H);
+    c.save();
+    c.beginPath(); c.arc(W / 2, H / 2, 66, 0, 6.2832); c.clip();
+    c.translate(W / 2, H / 2);
+    c.rotate(-bankGraus * Math.PI / 180);
+    var dy = pitchGraus * 3;
+    c.fillStyle = "rgba(38,110,180,.55)"; c.fillRect(-90, -90 + dy, 180, 90);
+    c.fillStyle = "rgba(122,74,33,.55)"; c.fillRect(-90, dy, 180, 90);
+    c.strokeStyle = "#eafff1"; c.lineWidth = 2;
+    c.beginPath(); c.moveTo(-90, dy); c.lineTo(90, dy); c.stroke();
+    c.lineWidth = 1; c.strokeStyle = "rgba(234,255,241,.75)";
+    [-20, -10, 10, 20].forEach(function (g) {
+      var y = dy - g * 3, w = g % 20 === 0 ? 34 : 20;
+      c.beginPath(); c.moveTo(-w, y); c.lineTo(w, y); c.stroke();
+    });
+    c.restore();
+    c.strokeStyle = "rgba(125,255,176,.8)"; c.lineWidth = 2;
+    c.beginPath(); c.arc(W / 2, H / 2, 66, 0, 6.2832); c.stroke();
+    /* símbolo fixo da aeronave */
+    c.strokeStyle = "#ffda4b"; c.lineWidth = 3;
+    c.beginPath();
+    c.moveTo(W / 2 - 52, H / 2); c.lineTo(W / 2 - 16, H / 2);
+    c.lineTo(W / 2 - 16, H / 2 + 9);
+    c.moveTo(W / 2 + 52, H / 2); c.lineTo(W / 2 + 16, H / 2);
+    c.lineTo(W / 2 + 16, H / 2 + 9);
+    c.stroke();
+    c.fillStyle = "#ffda4b";
+    c.beginPath(); c.arc(W / 2, H / 2, 3, 0, 6.2832); c.fill();
+  }
+  function entrarCockpit(p, statusEl) {
+    try {
+      if (!ehAviao(p)) return false;
+      if (!viewer || typeof Cesium === "undefined") {
+        if (statusEl) statusEl.textContent =
+          "🛩️ Cockpit ao vivo precisa do globo 3D (agora está no reserva).";
+        return false;
+      }
+      if (cockpit) sairCockpit(true);
+      var cam = viewer.camera;
+      var salvo = {
+        destino: Cesium.Cartesian3.clone(cam.position),
+        heading: cam.heading, pitch: cam.pitch, roll: cam.roll
+      };
+      var hud = criarHud(p);
+      cockpit = {
+        ponto: p, hud: hud, salvo: salvo, ent: acharEntidade(p),
+        lat: p.lat, lng: p.lng, alt: altitudeDe(p),
+        rumo: isFinite(rumoDe(p)) ? rumoDe(p) : 0,
+        rumoAnt: null, altAnt: null, tAnt: 0, bank: 0, pitch: 0,
+        ultimoFrame: 0, ultimoTexto: 0, ultimoVisto: Date.now(), raf: 0
+      };
+      esconderModelo(cockpit.ent, true);
+      girando = false;
+      pausaGiroAte = Date.now() + 3600000;
+      window.__mxCockpit = "ativo";
+      cockpit.raf = requestAnimationFrame(passoCockpit);
+      return true;
+    } catch (e) {
+      if (statusEl) statusEl.textContent = "🛩️ Não consegui abrir o cockpit agora.";
+      T(function () { sairCockpit(true); });
+      return false;
+    }
+  }
+  function passoCockpit(t) {
+    if (!cockpit) return;
+    cockpit.raf = requestAnimationFrame(passoCockpit);
+    if (document.hidden) return;
+    if (t - cockpit.ultimoFrame < 33) return; /* ~30 fps no celular */
+    var dt = Math.min(0.25, Math.max(0.01,
+      (t - (cockpit.ultimoFrame || t)) / 1000));
+    cockpit.ultimoFrame = t;
+    T(function () {
+      if (!viewer || typeof Cesium === "undefined") { sairCockpit(true); return; }
+      var p = cockpit.ponto;
+      /* O ponto some das camadas = sinal perdido; segura a última
+         posição por 20s e depois volta ao globo, sem travar. */
+      var aindaLa = false;
+      T(function () {
+        var pts = (typeof layerPoints !== "undefined") ? layerPoints : [];
+        aindaLa = pts.indexOf(p) >= 0;
+      });
+      if (aindaLa) cockpit.ultimoVisto = Date.now();
+      if (Date.now() - cockpit.ultimoVisto > 20000) { sairCockpit(); return; }
+      if (!cockpit.ent) {
+        cockpit.ent = acharEntidade(p);
+        esconderModelo(cockpit.ent, true);
+      }
+      var rumoAlvo = isFinite(rumoDe(p)) ? rumoDe(p) : cockpit.rumo;
+      var altAlvo = altitudeDe(p);
+      var k = 1 - Math.pow(0.0015, dt); /* suaviza o salto de 5s */
+      cockpit.lat += (p.lat - cockpit.lat) * k;
+      cockpit.lng += (p.lng - cockpit.lng) * k;
+      cockpit.alt += (altAlvo - cockpit.alt) * k;
+      cockpit.rumo = lerpAngulo(cockpit.rumo, rumoAlvo, k);
+      if (cockpit.tAnt) {
+        var taxaRumo = deltaAngulo(cockpit.rumoAnt, cockpit.rumo) / dt;
+        var taxaAlt = (cockpit.alt - cockpit.altAnt) / dt;
+        cockpit.bank += (bankDeTaxa(taxaRumo) - cockpit.bank) * 0.08;
+        cockpit.pitch += (pitchDeTaxa(taxaAlt) - cockpit.pitch) * 0.08;
+      }
+      cockpit.rumoAnt = cockpit.rumo;
+      cockpit.altAnt = cockpit.alt;
+      cockpit.tAnt = t;
+      viewer.camera.setView({
+        destination: Cesium.Cartesian3.fromDegrees(
+          cockpit.lng, cockpit.lat, Math.max(120, cockpit.alt + 25)),
+        orientation: {
+          heading: Cesium.Math.toRadians(cockpit.rumo),
+          pitch: Cesium.Math.toRadians(-7 + cockpit.pitch),
+          roll: Cesium.Math.toRadians(-cockpit.bank)
+        }
+      });
+      if (t - cockpit.ultimoTexto > 250) {
+        cockpit.ultimoTexto = t;
+        cockpit.hud.alt.textContent = fmtNum(cockpit.alt, " m");
+        cockpit.hud.vel.textContent = fmtNum(velocidadeDe(p), " km/h");
+        cockpit.hud.rumo.textContent =
+          "RUMO " + String(Math.round(cockpit.rumo) % 360).padStart(3, "0") + "°";
+        cockpit.hud.estado.textContent = aindaLa
+          ? "voo ao vivo • Esc sai"
+          : "sinal fraco — segurando última posição";
+        desenharHorizonte(cockpit.hud.cv, cockpit.bank, cockpit.pitch);
+      }
+    });
+  }
+  function sairCockpit(semVoltar) {
+    if (!cockpit) return;
+    var c = cockpit;
+    cockpit = null;
+    window.__mxCockpit = "fechado";
+    T(function () { cancelAnimationFrame(c.raf); });
+    esconderModelo(c.ent, false);
+    T(function () { c.hud.hud.remove(); });
+    pausaGiroAte = Date.now() + 20000;
+    if (!semVoltar && viewer && typeof Cesium !== "undefined") {
+      T(function () {
+        viewer.camera.flyTo({
+          destination: c.salvo.destino,
+          orientation: { heading: c.salvo.heading,
+            pitch: c.salvo.pitch, roll: c.salvo.roll },
+          duration: 1.4
+        });
+      });
+    }
+  }
+  T(function () {
+    document.addEventListener("keydown", function (ev) {
+      if (cockpit && (ev.key === "Escape" || ev.key === "Esc")) sairCockpit();
+    });
+  });
+  window.__mxEntrarCockpit = entrarCockpit;
+  window.__mxSairCockpit = sairCockpit;
+
+  /* Botão no painel original do avião tocado, ao lado do que já
+     existe (Avião 3D / Cockpit desenhado continuam como estão). */
+  T(function () {
+    var content = document.getElementById("content");
+    if (!content || typeof MutationObserver === "undefined") return;
+    new MutationObserver(function () {
+      T(function () {
+        var p = (typeof point !== "undefined") ? point : null;
+        if (!ehAviao(p) || content.querySelector("[data-cockpit-live]")) return;
+        if (!content.querySelector("h3")) return;
+        var box = document.createElement("div");
+        box.setAttribute("data-cockpit-live", "1");
+        box.style.cssText = "display:flex;flex-direction:column;gap:6px;" +
+          "width:100%;max-width:100%;box-sizing:border-box;margin-top:8px";
+        var b = document.createElement("button");
+        b.type = "button";
+        b.textContent = "🛩️ Cockpit ao vivo — voar junto";
+        b.style.cssText = "width:100%;max-width:100%;min-width:0;box-sizing:border-box;" +
+          "font-size:14px;padding:11px 8px;white-space:normal;overflow-wrap:anywhere";
+        var status = document.createElement("div");
+        status.style.cssText = "font-size:12px;opacity:.9;overflow-wrap:anywhere";
+        b.onclick = function () { entrarCockpit(p, status); };
+        box.appendChild(b); box.appendChild(status);
+        content.appendChild(box);
+      });
+    }).observe(content, { childList: true, subtree: false });
   });
 
   carregarCesium();
