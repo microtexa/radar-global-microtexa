@@ -712,3 +712,64 @@
   };
 
 })();
+
+/* C-Rádio dentro do Radar: libera microfone no iframe já embutido,
+   sem painel solto e sem mudar layout/cor. */
+(function () {
+  "use strict";
+  try {
+    var ALLOW = "microphone; autoplay";
+    var TEXTO = "C-Rádio · canais online aqui dentro · 18+";
+
+    function fixEmbed(f) {
+      try {
+        if (!f || f.dataset.mxCradio === "1") return;
+        var src = f.getAttribute("src") || "";
+        if (src.indexOf("cbradio.pages.dev") === -1 && f.id !== "embed") return;
+        f.dataset.mxCradio = "1";
+        if (f.getAttribute("allow") !== ALLOW) f.setAttribute("allow", ALLOW);
+        /* recarrega uma vez pra permissão nova valer */
+        if (src) f.setAttribute("src", src);
+      } catch (e) { /* nunca quebra o Radar */ }
+    }
+
+    function fixButton(doc) {
+      try {
+        var b = doc.getElementById("outside");
+        if (b && b.textContent !== TEXTO) b.textContent = TEXTO;
+      } catch (e) {}
+    }
+
+    function watchDoc(doc) {
+      try {
+        if (!doc || doc.__mxCradio) return;
+        doc.__mxCradio = true;
+        var scan = function () {
+          try {
+            doc.querySelectorAll("iframe#embed, iframe[src*='cbradio.pages.dev']")
+              .forEach(fixEmbed);
+            fixButton(doc);
+            /* Comunicador pode viver em iframe srcdoc (mesma origem) */
+            doc.querySelectorAll("iframe").forEach(function (fr) {
+              try {
+                if (fr.contentDocument) watchDoc(fr.contentDocument);
+                fr.addEventListener("load", function () {
+                  try { watchDoc(fr.contentDocument); } catch (e) {}
+                });
+              } catch (e) { /* cross-origin: ignora */ }
+            });
+          } catch (e) {}
+        };
+        scan();
+        new MutationObserver(scan).observe(doc.documentElement || doc,
+          { childList: true, subtree: true, characterData: true });
+      } catch (e) {}
+    }
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", function () { watchDoc(document); });
+    } else {
+      watchDoc(document);
+    }
+  } catch (e) { /* C-Rádio é extra; Radar abre igual sem ele */ }
+})();
