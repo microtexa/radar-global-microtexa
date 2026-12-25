@@ -101,11 +101,30 @@
         if (endpoint.includes('allorigins')) {
           try { t = JSON.parse(t).contents || ''; } catch (e) {}
         }
-        if (t && t.includes('/materia/')) return t;
+        if (t && (t.includes('/materia/') || t.includes('/noticia/'))) return t;
       } catch (e) {}
     }
     throw new Error('html');
   }
+
+  function parseHomepage(raw, source, base, needle) {
+    const doc = new DOMParser().parseFromString(raw, 'text/html');
+    const out = [];
+    const seen = new Set();
+    for (const a of doc.querySelectorAll('a[href*="' + needle + '"]')) {
+      const href = a.getAttribute('href') || '';
+      const heading = a.querySelector('h1, h2, h3');
+      const clean = (heading ? heading.textContent : a.textContent || '').replace(/\s+/g, ' ').trim();
+      if (!clean || clean.length < 18 || seen.has(href)) continue;
+      seen.add(href);
+      const url = new URL(href, base).href;
+      if (!/^https:\/\//i.test(url)) continue;
+      out.push({ title: clean, src: source, url, time: Date.now(), body: '', kind: 'local' });
+      if (out.length >= 8) break;
+    }
+    return out;
+  }
+
   function parseDiarinho(raw) {
     const doc = new DOMParser().parseFromString(raw, 'text/html');
     const out = [];
@@ -176,6 +195,18 @@
       list.push({ name: 'NSC Total', url: 'https://www.nsctotal.com.br/feed', direct: false, kind: 'local' });
 
       list.push({ name: 'Portal Menina', url: 'https://www.portalmenina.com.br/feed/', direct: false, kind: 'local' });
+
+      list.push({ name: 'Jornal de Blumenau', url: 'https://www.jornaldeblumenau.com.br/', direct: false, kind: 'local', html: 'blumenau' });
+      list.push({ name: 'Espaço do Povo', url: 'https://espacodopovo.com.br/feed/', direct: false, kind: 'local' });
+      list.push({ name: 'Jornal Pequeno', url: 'https://jornalpequeno.com.br/feed/', direct: false, kind: 'local' });
+      list.push({ name: 'Voz das Comunidades', url: 'https://vozdascomunidades.com.br/feed/', direct: false, kind: 'local' });
+      list.push({ name: 'Matinal', url: 'https://www.matinal.org/feed/', direct: false, kind: 'local' });
+      list.push({ name: 'G1', url: 'https://g1.globo.com/rss/g1/', direct: false, kind: 'grande' });
+      list.push({ name: 'Folha de S.Paulo', url: 'https://feeds.folha.uol.com.br/emcimadahora/rss091.xml', direct: false, kind: 'grande' });
+      list.push({ name: 'UOL', url: 'https://rss.uol.com.br/feed/noticias.xml', direct: false, kind: 'grande' });
+      list.push({ name: 'Gazeta do Povo', url: 'https://www.gazetadopovo.com.br/feed/rss/republica.xml', direct: false, kind: 'grande' });
+      list.push({ name: 'Poder360', url: 'https://www.poder360.com.br/feed/', direct: false, kind: 'grande' });
+
       list.push({ name: 'ND Mais Blumenau', url: 'https://ndmais.com.br/feed/?s=blumenau', direct: false, kind: 'local' });
       list.push({ name: 'Blumenau em Foco', url: 'https://blumenauemfoco.com.br/feed/', direct: false, kind: 'local' });
       list.push({ name: 'Jornal Razão', url: 'https://www.jornalrazao.com/feed/', direct: false, kind: 'local' });
@@ -308,10 +339,14 @@
   function extractArticle(html) {
     const doc = new DOMParser().parseFromString(html, 'text/html');
     doc.querySelectorAll('script,style,noscript,iframe,nav,footer,header,aside,form').forEach(n => n.remove());
-    const root = doc.querySelector('article') || doc.querySelector('[itemprop="articleBody"]') || doc.querySelector('.materia, .content, .post-content, .entry-content') || doc.body;
-    const paras = Array.from(root.querySelectorAll('p')).map(p => p.textContent.replace(/\s+/g, ' ').trim()).filter(t => t.length > 60 && !/cookie|newsletter|assine|publicidade|whatsapp/i.test(t));
-    const text = paras.join('\n\n');
-    return text;
+    const roots = [doc.querySelector('article'), doc.querySelector('[itemprop="articleBody"]'), ...doc.querySelectorAll('.entry-content, .post-content, .materia, .content'), doc.body].filter(Boolean);
+    let best = '';
+    for (const root of roots) {
+      const paras = Array.from(root.querySelectorAll('p')).map(p => p.textContent.replace(/\s+/g, ' ').trim()).filter(t => t.length > 60 && !/cookie|newsletter|assine|publicidade|whatsapp/i.test(t));
+      const text = paras.join('\n\n');
+      if (text.length > best.length) best = text;
+    }
+    return best;
   }
   function similar(a, b, normText) {
     const na = normText(a).replace(/[^a-z0-9]+/g, ' ').trim();
@@ -382,7 +417,7 @@
 
   window.mxTvNews = function (ctx) {
     const c = ctx.country;
-    const key = 'mx-tv-news-4-' + c.iso2;
+    const key = 'mx-tv-news-5-' + c.iso2;
     const area = ctx.area;
     area.innerHTML = '<div class=row><strong>' + ctx.esc(c.flag) + ' Notícias • ' + ctx.esc(c.name) + '</strong><button id=reloadNews>Atualizar</button></div>'
       + '<p role=status id=newsState></p><div id=countryIndex></div><div id=localStories></div><div id=countryStories></div><div id=archive></div>';
@@ -475,7 +510,8 @@
       const jobs = sourcesFor(c);
       const results = await Promise.allSettled(jobs.map(async job => {
         let items;
-        if (job.html) items = parseDiarinho(await readHtml(job.url));
+        if (job.html === 'blumenau') items = parseHomepage(await readHtml(job.url), 'Jornal de Blumenau', 'https://www.jornaldeblumenau.com.br/', '/noticia/');
+        else if (job.html) items = parseDiarinho(await readHtml(job.url));
         else {
           const raw = await readFeed(job.url, job.direct);
           items = parseFeed(raw, job.name, job.kind);
