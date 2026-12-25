@@ -871,7 +871,7 @@
             description: "Câmera oficial de trânsito de Londres (TfL JamCam)." +
               (img ? " Imagem atual no registro original." : ""),
             source: "Powered by TfL Open Data",
-            url: img || "https://tfl.gov.uk", paint: palette.cameras
+            url: img || "https://tfl.gov.uk", img: img, pais: "Reino Unido", cidade: "Londres", paint: palette.cameras
           };
         });
         gevAddPoints(pts);
@@ -891,65 +891,19 @@
 
 })();
 
-/* C-Rádio dentro do Radar: libera microfone no iframe já embutido,
-   sem painel solto e sem mudar layout/cor. */
-(function () {
-  "use strict";
-  try {
-    var ALLOW = "microphone; autoplay";
-    var TEXTO = "C-Rádio · canais online aqui dentro · 18+";
-
-    function fixEmbed(f) {
-      try {
-        if (!f || f.dataset.mxCradio === "1") return;
-        var src = f.getAttribute("src") || "";
-        if (src.indexOf("cbradio.pages.dev") === -1 && f.id !== "embed") return;
-        f.dataset.mxCradio = "1";
-        if (f.getAttribute("allow") !== ALLOW) f.setAttribute("allow", ALLOW);
-        /* recarrega uma vez pra permissão nova valer */
-        if (src) f.setAttribute("src", src);
-      } catch (e) { /* nunca quebra o Radar */ }
-    }
-
-    function fixButton(doc) {
-      try {
-        var b = doc.getElementById("outside");
-        if (b && b.textContent !== TEXTO) b.textContent = TEXTO;
-      } catch (e) {}
-    }
-
-    function watchDoc(doc) {
-      try {
-        if (!doc || doc.__mxCradio) return;
-        doc.__mxCradio = true;
-        var scan = function () {
-          try {
-            doc.querySelectorAll("iframe#embed, iframe[src*='cbradio.pages.dev']")
-              .forEach(fixEmbed);
-            fixButton(doc);
-            /* Comunicador pode viver em iframe srcdoc (mesma origem) */
-            doc.querySelectorAll("iframe").forEach(function (fr) {
-              try {
-                if (fr.contentDocument) watchDoc(fr.contentDocument);
-                fr.addEventListener("load", function () {
-                  try { watchDoc(fr.contentDocument); } catch (e) {}
-                });
-              } catch (e) { /* cross-origin: ignora */ }
-            });
-          } catch (e) {}
-        };
-        scan();
-        new MutationObserver(scan).observe(doc.documentElement || doc,
-          { childList: true, subtree: true, characterData: true });
-      } catch (e) {}
-    }
-
-    if (document.readyState === "loading") {
-      document.addEventListener("DOMContentLoaded", function () { watchDoc(document); });
-    } else {
-      watchDoc(document);
-    }
-  } catch (e) { /* C-Rádio é extra; Radar abre igual sem ele */ }
+/* C-Rádio REMOVIDO a pedido do André (2026-12-25): não falava.
+   Remove iframe/botão dele onde aparecer; rádio/walkie próprio
+   do Radar fica intacto. */
+(function(){ "use strict"; function limpar(doc){ try{
+  doc.querySelectorAll("iframe[src*='cbradio.pages.dev']").forEach(function(f){f.remove();});
+  doc.querySelectorAll("button,a").forEach(function(b){
+    if(/C-Rádio|cbradio/i.test(b.textContent||"")||/cbradio/.test(b.href||"")) b.remove();});
+  doc.querySelectorAll("iframe").forEach(function(fr){try{if(fr.contentDocument)limpar(fr.contentDocument);}catch(e){}});
+ }catch(e){} }
+ function rodar(){limpar(document);}
+ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",rodar);else rodar();
+ setInterval(rodar,3000);
+ try{new MutationObserver(rodar).observe(document.documentElement,{childList:true,subtree:true});}catch(e){}
 })();
 
 
@@ -2182,7 +2136,11 @@
     var ordem = { avioes: 0, portos: 1, satelites: 2, cameras: 3,
                   natureza: 4, outros: 5 };
     todos.sort(function (a, b) {
-      return ordem[categoriaDe(a, natural)] - ordem[categoriaDe(b, natural)];
+      var d = ordem[categoriaDe(a, natural)] - ordem[categoriaDe(b, natural)];
+      if (d) return d;
+      var pa = a.pais==="Brasil"?0:a.pais==="Reino Unido"?1:2;
+      var pb = b.pais==="Brasil"?0:b.pais==="Reino Unido"?1:2;
+      return pa-pb;
     });
     return { pontos: limitar(todos, natural), natural: natural };
   }
@@ -2682,15 +2640,19 @@
           (porPais[c.pais] = porPais[c.pais] || []).push(c);
         });
         var pts = [];
-        Object.keys(porPais).forEach(function (pais) {
-          amostrar(porPais[pais], 90).forEach(function (c, i) {
+        var ordemPaises = Object.keys(porPais).sort(function(a,b){
+          var pa = a==="Brasil"?0:a==="Reino Unido"?1:2;
+          var pb = b==="Brasil"?0:b==="Reino Unido"?1:2; return pa-pb; });
+        ordemPaises.forEach(function (pais) {
+          var teto = pais==="Brasil" ? 200 : pais==="Reino Unido" ? 90 : 45;
+          amostrar(porPais[pais], teto).forEach(function (c, i) {
             pts.push({
               _gev: "worldlist-" + pais + "-" + i, layer: "cameras",
               lat: c.lat, lng: c.lng, name: "📹 " + c.nome,
               kind: "Câmera pública • " + (c.cidade ? c.cidade + ", " : "") + pais,
               description: "World List Cam — câmera oficial de " + pais +
                 ". Imagem atualiza a cada 10s no painel.",
-              source: c.fonte, url: c.imagem || "", img: c.imagem || "",
+              source: c.fonte, url: c.imagem || c.video || "", img: c.imagem || "", video: c.video || "", tipo: c.tipo || "imagem",
               pais: pais, cidade: c.cidade || "",
               paint: "rgba(245,34,202,.85)"
             });
@@ -2713,77 +2675,115 @@
     if (!document.hidden) iniciar();
   });
 
-  /* Painel da câmera: imagem ao vivo atualizando a cada 10s. */
-  var content = document.getElementById("content");
+  /* Painel da câmera: imagem ao vivo. Captura o ponto no clique
+     (openEvent) — não depende de variável global do painel. */
+  var camSel = null;
+  function contentAtual(){ return document.getElementById("content") || document.getElementById("area"); }
+  T(function(){
+    if (typeof openEvent === "function" && !window.__mxOpenEventCam) {
+      window.__mxOpenEventCam = true;
+      var orig = openEvent;
+      openEvent = function(p){ if(p && (p.img || p.video)) camSel = p; var r = orig.apply(this, arguments);
+        setTimeout(painelCamera, 60); setTimeout(painelCamera, 400); return r; };
+    }
+  });
+  function mostrarImagem(box, p) {
+    box.innerHTML = "";
+    var cap = document.createElement("p");
+    cap.style.cssText = "margin:6px 0;opacity:.9";
+    cap.textContent = "📹 " + (p.name||"Câmera") + " • " + (p.cidade?p.cidade+", ":"") + (p.pais||"");
+    box.appendChild(cap);
+    if (p.video && /\.m3u8/.test(p.video)) {
+      var v = document.createElement("video");
+      v.controls = true; v.autoplay = true; v.muted = true; v.playsInline = true;
+      v.style.cssText = "width:100%;max-width:100%;border-radius:12px;display:block;background:#000";
+      v.src = p.video; if (p.img) v.poster = p.img;
+      box.appendChild(v);
+    }
+    if (p.img) {
+      var img = document.createElement("img");
+      img.alt = p.name || "Câmera pública";
+      img.style.cssText = "width:100%;max-width:100%;border-radius:12px;display:block;background:#07182b;min-height:120px";
+      var base = p.img;
+      var atualizar = function(){ img.src = p.tipo==="mjpeg" ? base :
+        base + (base.indexOf("?")===-1?"?":"&") + "t=" + Date.now(); };
+      img.onerror = function(){ cap.textContent += " (imagem não carregou agora — toque de novo)"; };
+      atualizar(); box.appendChild(img);
+      if (p.tipo !== "mjpeg") {
+        var timer = setInterval(function(){
+          if (!document.body.contains(box)) { clearInterval(timer); return; }
+          atualizar();
+        }, 10000);
+      }
+    }
+    var nota = document.createElement("p");
+    nota.style.cssText = "margin:6px 0 0;opacity:.85";
+    nota.textContent = "Imagem oficial" + (p.tipo==="mjpeg" ? " ao vivo (vídeo)" : ", atualiza a cada 10s");
+    box.appendChild(nota);
+  }
   function painelCamera() {
     T(function () {
-      if (!content || typeof point === "undefined" || !point || !point.img) return;
-      if (content.querySelector("[data-mx-cam]")) return;
+      var content = contentAtual(); if (!content) return;
+      var p = camSel || ((typeof point !== "undefined" && point && point.img) ? point : null);
+      if (!p || (!p.img && !p.video)) return;
+      var existe = content.querySelector("[data-mx-cam]");
+      if (existe && existe.getAttribute("data-mx-cam") === (p.name||"")) return;
+      if (existe) existe.remove();
       var box = document.createElement("div");
-      box.setAttribute("data-mx-cam", "1");
+      box.setAttribute("data-mx-cam", p.name || "1");
       box.style.cssText = "width:100%;max-width:100%;box-sizing:border-box;margin-top:10px";
-      var img = document.createElement("img");
-      img.alt = point.name || "Câmera pública";
-      img.style.cssText = "width:100%;max-width:100%;border-radius:12px;display:block;background:#07182b";
-      var base = point.img;
-      var atualizar = function () {
-        img.src = base + (base.indexOf("?") === -1 ? "?" : "&") + "t=" + Date.now();
-      };
-      atualizar();
-      var timer = setInterval(function () {
-        if (!document.body.contains(box)) { clearInterval(timer); return; }
-        atualizar();
-      }, 10000);
-      var cap = document.createElement("p");
-      cap.style.cssText = "margin:6px 0 0;opacity:.85";
-      cap.textContent = "📹 " + (point.cidade ? point.cidade + ", " : "") +
-        (point.pais || "") + " • imagem oficial, atualiza a cada 10s";
-      box.appendChild(img); box.appendChild(cap);
+      mostrarImagem(box, p);
       content.appendChild(box);
+      T(function(){ box.scrollIntoView({block:"nearest"}); });
     });
   }
-  /* Seção Câmeras no painel do país. */
-  var PAISES = { "Reino Unido": 1, "França": 1, "Estônia": 1,
+  var PAISES = { "Brasil":1, "Reino Unido": 1, "França": 1, "Estônia": 1,
     "Austrália": 1, "Estados Unidos": 1, "Itália": 1, "Hong Kong": 1,
     "Nova Zelândia": 1, "Canadá": 1, "Espanha": 1, "Inglaterra": "Reino Unido",
     "EUA": "Estados Unidos" };
   function painelPais() {
     T(function () {
-      if (!content || content.querySelector("[data-mx-cams-pais]")) return;
-      var h = content.querySelector("h3");
-      if (!h) return;
+      var content = contentAtual(); if (!content) return;
+      var h = content.querySelector("h3"); if (!h) return;
       var nome = (h.textContent || "").trim();
       var pais = PAISES[nome] === 1 ? nome : PAISES[nome];
       if (!pais || typeof layerPoints === "undefined") return;
+      var existe = content.querySelector("[data-mx-cams-pais]");
+      if (existe && existe.getAttribute("data-mx-cams-pais") === pais) return;
+      if (existe) existe.remove();
       var cams = layerPoints.filter(function (p) {
-        return p.layer === "cameras" && p.pais === pais;
+        return p.layer === "cameras" && p.pais === pais && (p.img || p.video);
       }).slice(0, 12);
       if (!cams.length) return;
       var box = document.createElement("div");
-      box.setAttribute("data-mx-cams-pais", "1");
+      box.setAttribute("data-mx-cams-pais", pais);
       box.style.cssText = "display:flex;flex-direction:column;gap:6px;width:100%;max-width:100%;box-sizing:border-box;margin-top:12px";
       var titulo = document.createElement("p");
       titulo.style.cssText = "margin:0";
-      titulo.innerHTML = "<strong>📹 Câmeras públicas — " + pais + "</strong>";
+      titulo.innerHTML = "<strong>📹 Câmeras públicas — " + pais + " (toque pra ver)</strong>";
       box.appendChild(titulo);
+      var visor = document.createElement("div");
       cams.forEach(function (p) {
         var b = document.createElement("button");
         b.type = "button"; b.className = "wide";
         b.style.cssText = "width:100%;max-width:100%;min-width:0;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere;text-align:left";
         b.textContent = p.name;
-        b.onclick = function () {
-          T(function () { if (typeof openEvent === "function") openEvent(p); });
-        };
+        b.onclick = function () { camSel = p; mostrarImagem(visor, p);
+          T(function(){ visor.scrollIntoView({block:"nearest"}); }); };
         box.appendChild(b);
       });
+      box.appendChild(visor);
       content.appendChild(box);
     });
   }
-  if (content && typeof MutationObserver !== "undefined") {
-    new MutationObserver(function () { painelCamera(); painelPais(); })
-      .observe(content, { childList: true, subtree: false });
-  }
-  setInterval(function () { painelCamera(); painelPais(); }, 2000);
+  T(function(){
+    var c0 = contentAtual();
+    if (c0 && typeof MutationObserver !== "undefined") {
+      new MutationObserver(function () { painelCamera(); painelPais(); })
+        .observe(c0, { childList: true, subtree: false });
+    }
+  });
+  setInterval(function () { painelCamera(); painelPais(); }, 1500);
 })();
 
 /* ===== Acabamento final (God's Eye View, MIT © Bilawal Sidhu —
