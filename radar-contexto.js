@@ -773,3 +773,215 @@
     }
   } catch (e) { /* C-Rádio é extra; Radar abre igual sem ele */ }
 })();
+
+
+
+/* Edição 14: avião 3D + cockpit no painel do ponto, e atualização
+   dos dados ao vivo ao entrar/voltar. Sem painel solto. */
+(function () {
+  "use strict";
+  function T(fn) { try { fn(); } catch (e) {} }
+
+  /* --- Refresh ao entrar/voltar: dispara os loaders existentes
+     zerando os carimbos de tempo e clicando no atualizar original
+     só quando a aba volta a ficar visível (sem loop). --- */
+  T(function () {
+    var last = 0;
+    function refreshLive() {
+      var now = Date.now();
+      if (now - last < 20000) return;
+      last = now;
+      T(function () {
+        if (typeof gevMilAt !== "undefined") gevMilAt = 0;
+        if (typeof gevCamAt !== "undefined") gevCamAt = 0;
+        if (typeof gevLaunchAt !== "undefined") gevLaunchAt = 0;
+        if (typeof gevLoadMil === "function") gevLoadMil();
+        if (typeof gevLoadCams === "function") gevLoadCams();
+        if (typeof gevLoadLaunches === "function") gevLoadLaunches();
+        if (typeof gevLoadSats === "function") gevLoadSats();
+        if (typeof gevUpdateSats === "function") gevUpdateSats();
+      });
+    }
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden) refreshLive();
+    });
+    window.addEventListener("pageshow", refreshLive);
+    window.addEventListener("focus", refreshLive);
+    setTimeout(refreshLive, 1500);
+  });
+
+  /* --- Avião 3D girando + cockpit com dados reais do voo --- */
+  function parseNum(txt, re) {
+    var m = (txt || "").match(re);
+    return m ? parseFloat(String(m[1]).replace(".", "").replace(",", ".")) : NaN;
+  }
+  function planeData(p) {
+    var d = p.description || "";
+    return {
+      alt: isFinite(p.alt) ? p.alt : parseNum(d, /altitude\s*([\d.,]+)\s*m/i),
+      spd: isFinite(p.spd) ? p.spd : parseNum(d, /velocidade\s*([\d.,]+)\s*km\/h/i),
+      hdg: isFinite(p.hdg) ? p.hdg : parseNum(d, /rumo\s*([\d.,]+)°/i)
+    };
+  }
+  function isPlane(p) {
+    return p && (p.layer === "avioes" ||
+      /avi[ãa]o|voo militar|flight/i.test((p.kind || "") + " " + (p.name || "")));
+  }
+  function drawPlane(cv, t) {
+    var c = cv.getContext("2d"), W = cv.width, H = cv.height;
+    c.clearRect(0, 0, W, H);
+    var g = c.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, "#0a2a4a"); g.addColorStop(1, "#05101f");
+    c.fillStyle = g; c.fillRect(0, 0, W, H);
+    var a = t / 900, ca = Math.cos(a), sa = Math.sin(a);
+    /* modelo simples: fuselagem, asas, cauda (x=lado, y=cima, z=frente) */
+    var V = {
+      nose: [0, 0, 2.2], tail: [0, 0.15, -2.0],
+      wl: [-2.3, -0.05, -0.2], wr: [2.3, -0.05, -0.2],
+      wlb: [-0.25, 0, 0.5], wrb: [0.25, 0, 0.5],
+      tl: [-0.9, 0.1, -1.9], tr: [0.9, 0.1, -1.9],
+      fin: [0, 0.85, -1.9], belly: [0, -0.35, 0.4], top: [0, 0.4, 0.6]
+    };
+    function P(v) {
+      var x = v[0] * ca + v[2] * sa, z = -v[0] * sa + v[2] * ca;
+      var s = 52 / (1 + z * 0.12);
+      return [W / 2 + x * s, H / 2 - v[1] * s - z * 4, z];
+    }
+    var faces = [
+      [V.wlb, V.wl, V.tail, "#2b6cb0"], [V.wrb, V.tail, V.wr, "#2f7fc4"],
+      [V.top, V.nose, V.belly, "#e8f2fb"], [V.top, V.belly, V.tail, "#bcd6ee"],
+      [V.tl, V.tr, V.tail, "#2b6cb0"], [V.fin, V.tail, V.top, "#f6ad2d"]
+    ];
+    faces.sort(function (f1, f2) {
+      var z = function (f) { return (P(f[0])[2] + P(f[1])[2] + P(f[2])[2]) / 3; };
+      return z(f1) - z(f2);
+    });
+    faces.forEach(function (f) {
+      c.beginPath();
+      f.slice(0, 3).forEach(function (v, i) {
+        var p = P(v); if (i) c.lineTo(p[0], p[1]); else c.moveTo(p[0], p[1]);
+      });
+      c.closePath(); c.fillStyle = f[3]; c.fill();
+      c.strokeStyle = "rgba(255,255,255,.55)"; c.stroke();
+    });
+    c.fillStyle = "#cfeaff"; c.font = "13px system-ui";
+    c.fillText("✈️ Vista 3D", 10, 20);
+  }
+  function drawCockpit(cv, d, t) {
+    var c = cv.getContext("2d"), W = cv.width, H = cv.height;
+    var bank = Math.sin(t / 1600) * 0.10; /* inclinação suave simulada */
+    c.save(); c.translate(W / 2, H / 2); c.rotate(bank);
+    c.fillStyle = "#2e7fc2"; c.fillRect(-W, -H, 2 * W, H);
+    c.fillStyle = "#7a4a21"; c.fillRect(-W, 0, 2 * W, H);
+    c.strokeStyle = "#fff"; c.lineWidth = 2;
+    c.beginPath(); c.moveTo(-W, 0); c.lineTo(W, 0); c.stroke();
+    c.restore();
+    /* símbolo da aeronave */
+    c.strokeStyle = "#ffda4b"; c.lineWidth = 3;
+    c.beginPath();
+    c.moveTo(W / 2 - 46, H / 2); c.lineTo(W / 2 - 14, H / 2);
+    c.lineTo(W / 2 - 14, H / 2 + 10); c.moveTo(W / 2 + 46, H / 2);
+    c.lineTo(W / 2 + 14, H / 2); c.lineTo(W / 2 + 14, H / 2 + 10);
+    c.stroke();
+    c.fillStyle = "#fff"; c.font = "bold 14px system-ui";
+    var fmt = function (v, u) { return isFinite(v) ? Math.round(v) + u : "—"; };
+    c.fillText("ALT " + fmt(d.alt, " m"), 10, 22);
+    c.fillText("VEL " + fmt(d.spd, " km/h"), 10, H - 12);
+    c.fillText("RUMO " + fmt(d.hdg, "°"), W - 110, 22);
+    c.fillText("🛩️ Cockpit", W - 110, H - 12);
+  }
+  T(function () {
+    var content = document.getElementById("content");
+    if (!content || typeof MutationObserver === "undefined") return;
+    new MutationObserver(function () {
+      T(function () {
+        var p = (typeof point !== "undefined") ? point : null;
+        if (!isPlane(p) || content.querySelector("[data-plane3d]")) return;
+        if (!content.querySelector("h3")) return;
+        var d = planeData(p);
+        var box = document.createElement("div");
+        box.setAttribute("data-plane3d", "1");
+        var cv = document.createElement("canvas");
+        cv.width = 340; cv.height = 190;
+        cv.style.cssText = "width:100%;max-width:340px;border-radius:12px;display:block;margin:8px 0";
+        var mode = "3d", raf = 0;
+        var b3 = document.createElement("button");
+        b3.type = "button"; b3.textContent = "✈️ Avião 3D";
+        var bc = document.createElement("button");
+        bc.type = "button"; bc.textContent = "🛩️ Cockpit";
+        b3.onclick = function () { mode = "3d"; };
+        bc.onclick = function () { mode = "cockpit"; };
+        box.appendChild(cv); box.appendChild(b3); box.appendChild(bc);
+        content.appendChild(box);
+        (function loop(t) {
+          if (!document.body.contains(cv)) return;
+          T(function () {
+            if (mode === "3d") drawPlane(cv, t || 0);
+            else drawCockpit(cv, d, t || 0);
+          });
+          raf = requestAnimationFrame(loop);
+        })(0);
+      });
+    }).observe(content, { childList: true, subtree: false });
+  });
+})();
+
+/* Atualização a cada 5s na tela: satélites propagam de verdade;
+   aviões/navios interpolam pela última velocidade/rumo conhecidos.
+   Busca nas APIs continua no ritmo que cada fonte gratuita aguenta
+   (adsb 60s, AIS original, CelesTrak TLE cacheado) pra não estourar
+   limite. Interface nunca trava: tudo em try/catch. */
+(function () {
+  "use strict";
+  function T(fn) { try { fn(); } catch (e) {} }
+  setInterval(function () {
+    T(function () {
+      if (document.hidden) return;
+      if (typeof gevUpdateSats === "function") gevUpdateSats();
+      var pts = (typeof layerPoints !== "undefined") ? layerPoints : [];
+      var now = Date.now();
+      pts.forEach(function (p) {
+        T(function () {
+          if (!p || (p.layer !== "avioes" && !p.ship)) return;
+          var d = p.description || "";
+          var spd = (d.match(/velocidade\s*([\d.,]+)\s*km\/h/i) || [])[1];
+          var hdg = (d.match(/rumo\s*([\d.,]+)°/i) || [])[1];
+          if (!spd || !hdg) return;
+          var dt = Math.min(10, (now - (p._mxTick || now)) / 1000);
+          p._mxTick = now;
+          var km = parseFloat(spd.replace(".", "").replace(",", ".")) * dt / 3600;
+          var rad = parseFloat(hdg.replace(",", ".")) * Math.PI / 180;
+          p.lat += (km * Math.cos(rad)) / 111.32;
+          p.lng += (km * Math.sin(rad)) /
+            (111.32 * Math.max(0.2, Math.cos(p.lat * Math.PI / 180)));
+        });
+      });
+      if (typeof draw === "function" &&
+          typeof requestAnimationFrame !== "undefined") {
+        requestAnimationFrame(function (t) { T(function () { draw(t); }); });
+      }
+    });
+  }, 5000);
+})();
+
+/* Cache-busting: dados ao vivo nunca vêm de cache velho. */
+(function () {
+  "use strict";
+  try {
+    if (!window.fetch || window.__mxNoCache) return;
+    window.__mxNoCache = true;
+    var orig = window.fetch;
+    var live = /adsb\.lol|celestrak|tfl\.gov\.uk|open-meteo|digitraffic|opensky|thespacedevs|firebaseio|radio-browser|gDELT|gdelt/i;
+    window.fetch = function (input, init) {
+      try {
+        var url = typeof input === "string" ? input : (input && input.url) || "";
+        if (live.test(url)) {
+          init = init || {};
+          if (!init.cache) init.cache = "no-store";
+        }
+      } catch (e) {}
+      return orig.call(this, input, init);
+    };
+  } catch (e) {}
+})();
+
