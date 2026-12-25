@@ -985,56 +985,94 @@
   } catch (e) {}
 })();
 
-/* Botão Atualizar + selo sem sobrepor: o carregador do APK cria
-   #mxBtnAtualizar fixo top:14px/right:14px (cobre ícones coloridos)
-   e #mxAtualizado top:64px (cobre "ATLAS • 01"). Aqui reposiciona:
-   botão pequeno no canto inferior direito, acima do ícone Monitor;
-   selo temporário acima da legenda, some em ~3s. No site, onde não
-   há carregador, cria o mesmo botão (recarrega buscando o novo). */
+/* Botão Atualizar DENTRO do painel Monitor mundial (pedido do André):
+   nada flutuando sobre os ícones. Esconde o botão/selo flutuantes do
+   carregador do APK (#mxBtnAtualizar/#mxAtualizado) e injeta
+   "⟳ Atualizar agora" no fim do painel, perto de "Verificar no
+   GitHub"/"Instalador Android". Clique busca o radar-contexto.js
+   novo do GitHub Pages (cache-busting), guarda a cópia (mesma chave
+   mxContexto do carregador) e recarrega. */
 (function () {
   "use strict";
   try {
-    if (window.__mxBtnPos) return;
-    window.__mxBtnPos = true;
-    var BTN = "position:fixed;top:auto;right:10px;bottom:150px;left:auto;z-index:99999;" +
-      "background:rgba(6,24,32,.92);color:#7CFFB2;border:1px solid rgba(124,255,178,.6);" +
-      "border-radius:999px;padding:6px 12px;font:700 13px system-ui,sans-serif;" +
-      "cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.45)";
-    var SELO = "position:fixed;top:auto;bottom:112px;left:50%;transform:translateX(-50%);" +
-      "z-index:99998;background:rgba(6,24,32,.92);color:#7CFFB2;" +
-      "border:1px solid rgba(124,255,178,.5);border-radius:999px;padding:6px 14px;" +
-      "font:600 13px system-ui,sans-serif;pointer-events:none;transition:opacity .3s";
-    function arrumar() {
+    if (window.__mxBtnPainel) return;
+    window.__mxBtnPainel = true;
+    var URL_CTX = "https://microtexa.github.io/radar-global-microtexa/radar-contexto.js";
+    var BTN = "display:block;width:100%;margin:14px 0 4px;padding:12px 16px;" +
+      "background:rgba(6,24,32,.92);color:#7CFFB2;" +
+      "border:1px solid rgba(124,255,178,.6);border-radius:999px;" +
+      "font:700 15px system-ui,sans-serif;cursor:pointer;" +
+      "box-shadow:0 2px 10px rgba(0,0,0,.45)";
+    function hora() {
+      var d = new Date();
+      return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
+    }
+    function esconderFlutuantes() {
+      ["mxBtnAtualizar", "mxAtualizado"].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el && el.style.display !== "none") el.style.display = "none";
+      });
+    }
+    function atualizar(btn, status) {
+      btn.disabled = true;
+      btn.textContent = "⟳ Atualizando…";
+      status.textContent = "";
+      var done = false;
+      var t = setTimeout(function () { fim(false); }, 8000);
+      function fim(ok) {
+        if (done) return; done = true; clearTimeout(t);
+        if (ok) {
+          status.textContent = "Atualizado " + hora();
+          setTimeout(function () { try { location.reload(); } catch (e) {} }, 600);
+        } else {
+          btn.disabled = false;
+          btn.textContent = "⟳ Atualizar agora";
+          status.textContent = "Sem rede, usando cópia guardada";
+        }
+      }
       try {
-        var b = document.getElementById("mxBtnAtualizar");
-        if (!b) {
-          b = document.createElement("button");
-          b.id = "mxBtnAtualizar"; b.type = "button";
-          b.textContent = "⟳ Atualizar";
-          b.title = "Buscar a versão mais nova no GitHub";
-          b.onclick = function () { try { location.reload(); } catch (e) {} };
-          document.body.appendChild(b);
-        }
-        if (b.style.cssText !== BTN) b.style.cssText = BTN;
-        var el = document.getElementById("mxAtualizado");
-        if (el) {
-          var op = el.style.opacity || "0";
-          if (el.style.cssText.indexOf("bottom:112px") < 0) {
-            el.style.cssText = SELO + ";opacity:" + op;
-          }
-          if (op === "1" && !el._mxT) {
-            el._mxT = setTimeout(function () {
-              el.style.opacity = "0"; el._mxT = null;
-            }, 3000);
-          }
-        }
+        fetch(URL_CTX + "?v=" + Date.now(), { cache: "no-store" })
+          .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+          .then(function (txt) {
+            if (!txt || txt.length < 1000) throw new Error("curto");
+            try { localStorage.setItem("mxContexto", txt); } catch (e) {}
+            fim(true);
+          })
+          .catch(function () { fim(false); });
+      } catch (e) { fim(false); }
+    }
+    function injetar() {
+      try {
+        esconderFlutuantes();
+        if (document.getElementById("mxBtnAtualizarPainel")) return;
+        var check = document.getElementById("checkUpdates");
+        var hub = document.getElementById("hub");
+        var area = document.getElementById("area");
+        var place = document.getElementById("place");
+        var noMonitor = hub || (place && /Monitor mundial/.test(place.textContent || ""));
+        if (!check && !noMonitor) return;
+        var alvo = check ? (check.closest ? check.closest(".tile") || check.parentNode : check.parentNode)
+                         : area;
+        if (!alvo) return;
+        var btn = document.createElement("button");
+        btn.id = "mxBtnAtualizarPainel"; btn.type = "button";
+        btn.textContent = "⟳ Atualizar agora";
+        btn.title = "Buscar a versão mais nova no GitHub";
+        btn.style.cssText = BTN;
+        var status = document.createElement("p");
+        status.id = "mxAtualizarStatus";
+        status.style.cssText = "margin:6px 0 0;color:#7CFFB2;" +
+          "font:600 13px system-ui,sans-serif;text-align:center";
+        btn.onclick = function () { atualizar(btn, status); };
+        alvo.appendChild(btn);
+        alvo.appendChild(status);
       } catch (e) {}
     }
-    arrumar();
+    injetar();
     try {
-      new MutationObserver(arrumar).observe(document.body,
-        { childList: true, subtree: false });
+      new MutationObserver(injetar).observe(document.body,
+        { childList: true, subtree: true });
     } catch (e) {}
-    setInterval(arrumar, 2000);
+    setInterval(injetar, 1000);
   } catch (e) {}
 })();
