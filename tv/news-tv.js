@@ -124,6 +124,18 @@
     return out;
   }
 
+
+  function itemBody(item) {
+    const encoded = item.getElementsByTagNameNS('*', 'encoded')[0];
+    const desc = item.getElementsByTagName('description')[0];
+    const raw = (encoded && encoded.textContent) || '';
+    if (!raw) return '';
+    const tmp = document.createElement('template');
+    tmp.innerHTML = raw;
+    tmp.content.querySelectorAll('script,style,iframe,figure').forEach(n => n.remove());
+    return (tmp.content.textContent || '').replace(/\s+/g, ' ').trim();
+  }
+
   function parseFeed(raw, fallbackSrc, kind) {
     const doc = new DOMParser().parseFromString(raw, 'text/xml');
     const nodes = Array.from(doc.querySelectorAll('item, entry'));
@@ -142,7 +154,7 @@
       if (src && title.endsWith(' - ' + src)) title = title.slice(0, -src.length - 3);
       title = title.replace(/<!\[CDATA\[|\]\]>/g, '').trim();
       if (!title || !/^https:\/\//i.test(url) || !isFinite(time)) continue;
-      out.push({ title, src, url, time, body: '', kind });
+      out.push({ title, src, url, time, body: itemBody(item), kind });
     }
     return out;
   }
@@ -162,6 +174,23 @@
       list.push({ name: 'Diarinho', url: googleSearch('"Diarinho" Itajaí'), direct: false, kind: 'local' });
       list.push({ name: 'ND Mais', url: 'https://ndmais.com.br/feed/', direct: false, kind: 'local' });
       list.push({ name: 'NSC Total', url: 'https://www.nsctotal.com.br/feed', direct: false, kind: 'local' });
+
+      list.push({ name: 'Portal Menina', url: 'https://www.portalmenina.com.br/feed/', direct: false, kind: 'local' });
+      list.push({ name: 'ND Mais Blumenau', url: 'https://ndmais.com.br/feed/?s=blumenau', direct: false, kind: 'local' });
+      list.push({ name: 'Blumenau em Foco', url: 'https://blumenauemfoco.com.br/feed/', direct: false, kind: 'local' });
+      list.push({ name: 'Jornal Razão', url: 'https://www.jornalrazao.com/feed/', direct: false, kind: 'local' });
+      list.push({ name: 'Diário do Litoral', url: 'https://www.diariodolitoral.com.br/feed/', direct: false, kind: 'local' });
+      list.push({ name: 'O Correio', url: 'https://www.ocorreio.com.br/feed/', direct: false, kind: 'local' });
+      list.push({ name: 'A Tarde', url: 'https://www.atarde.com.br/rss', direct: false, kind: 'local' });
+      list.push({ name: 'Tribuna do Norte', url: 'https://www.tribunadonorte.com.br/feed/', direct: false, kind: 'local' });
+      list.push({ name: 'A Gazeta', url: 'https://www.agazeta.com.br/rss', direct: false, kind: 'local' });
+      list.push({ name: 'A Crítica', url: 'https://www.acritica.com/rss', direct: false, kind: 'local' });
+      list.push({ name: 'Diário do Grande ABC', url: 'https://www.dgabc.com.br/rss', direct: false, kind: 'local' });
+      list.push({ name: 'Estado de Minas', url: 'https://www.em.com.br/feed/', direct: false, kind: 'local' });
+      list.push({ name: 'Folha de Londrina', url: 'https://www.folhadelondrina.com.br/rss', direct: false, kind: 'local' });
+      list.push({ name: 'Bem Paraná', url: 'https://www.bemparana.com.br/feed/', direct: false, kind: 'local' });
+      list.push({ name: 'Campo Grande News', url: 'https://www.campograndenews.com.br/rss', direct: false, kind: 'local' });
+      list.push({ name: 'ACidade ON Ribeirão Preto', url: 'https://www.acidadeon.com/ribeiraopreto/feed/', direct: false, kind: 'local' });
       list.push({ name: 'Bing Notícias', url: bingSearch('Brasil'), direct: false, kind: 'busca' });
       list.push({ name: 'Yahoo Notícias', url: 'https://news.yahoo.com/rss/', direct: false, kind: 'busca', filter: ['brasil', 'brazil', 'brasileir'] });
     } else {
@@ -171,6 +200,21 @@
       list.push({ name: 'Google Notícias', url: googleSearch(q), direct: false, kind: 'grande' });
       list.push({ name: 'Bing Notícias', url: bingSearch(en), direct: false, kind: 'busca' });
       if (pt !== en) list.push({ name: 'Bing Notícias', url: bingSearch(pt), direct: false, kind: 'busca' });
+
+      const countryPapers = {
+        PT: [['Público', 'https://feeds.feedburner.com/PublicoRSS'], ['RTP Notícias', 'https://www.rtp.pt/noticias/rss'], ['Jornal de Negócios', 'https://www.jornaldenegocios.pt/rss']],
+        CV: [['Expresso das Ilhas', 'https://expressodasilhas.cv/feed/']],
+        JP: [['The Japan Times', 'https://www.japantimes.co.jp/feed/']],
+        FR: [['Le Monde', 'https://www.lemonde.fr/rss/une.xml']],
+        AR: [['La Nación', 'https://www.lanacion.com.ar/arc/outboundfeeds/rss/?outputType=xml'], ['Clarín', 'https://www.clarin.com/rss/lo-ultimo/']],
+        MX: [['Reforma', 'https://www.reforma.com/rss/portada.xml']],
+        AU: [['Sydney Morning Herald', 'https://www.smh.com.au/rss/feed.xml']],
+        IE: [['The Irish Times', 'https://www.irishtimes.com/cmlink/news-1.1319192']],
+        SE: [['The Local Sweden', 'https://www.thelocal.se/feeds/rss.php']],
+        US: [['The New York Times', 'https://rss.nytimes.com/services/xml/rss/nyt/World.xml']],
+        GB: [['BBC News', 'https://feeds.bbci.co.uk/news/world/rss.xml']]
+      };
+      for (const [name, url] of (countryPapers[c.iso2] || [])) list.push({ name, url, direct: false, kind: 'local' });
       list.push({ name: 'Yahoo Notícias', url: 'https://news.yahoo.com/rss/', direct: false, kind: 'busca', filterNames: true });
     }
     return list;
@@ -182,9 +226,163 @@
     return names.some(n => n.trim() && clean.includes(n));
   }
 
+
+  let readerAudio = null;
+  let readerToken = 0;
+  let piperPromise = null;
+  function stopReader() {
+    readerToken++;
+    if (readerAudio) {
+      try { readerAudio.pause(); } catch (e) {}
+      readerAudio = null;
+    }
+  }
+  function loadPiper() {
+    if (!piperPromise) piperPromise = import('https://cdn.jsdelivr.net/npm/@diffusionstudio/vits-web@1.0.3/+esm');
+    return piperPromise;
+  }
+  function splitSpeech(text) {
+    const parts = [];
+    const sentences = text.replace(/\s+/g, ' ').trim().match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [text];
+    let buf = '';
+    for (const sentence of sentences) {
+      if ((buf + ' ' + sentence).length > 420 && buf) {
+        parts.push(buf.trim());
+        buf = sentence;
+      } else buf += ' ' + sentence;
+    }
+    if (buf.trim()) parts.push(buf.trim());
+    return parts;
+  }
+  async function speakFull(text, status, stopBtn) {
+    stopReader();
+    const token = readerToken;
+    status.textContent = 'Preparando a voz neural, sem a voz do Google. Na primeira vez o leitor pode demorar para baixar.';
+    stopBtn.hidden = false;
+    let tts;
+    try { tts = await loadPiper(); }
+    catch (e) {
+      status.textContent = 'O leitor neural não carregou agora. A voz do Google não foi usada.';
+      return;
+    }
+    const chunks = splitSpeech(text);
+    for (let i = 0; i < chunks.length; i++) {
+      if (token !== readerToken) return;
+      status.textContent = 'Lendo a notícia completa • parte ' + (i + 1) + ' de ' + chunks.length + ' • voz neural Piper';
+      let wav;
+      try { wav = await tts.predict({ text: chunks[i], voiceId: 'pt_BR-faber-medium' }); }
+      catch (e) {
+        if (token === readerToken) status.textContent = 'A voz neural falhou nesta leitura. A voz do Google não foi usada.';
+        return;
+      }
+      if (token !== readerToken) return;
+      await new Promise((resolve) => {
+        const audio = new Audio(URL.createObjectURL(wav));
+        readerAudio = audio;
+        audio.onended = resolve;
+        audio.onerror = resolve;
+        audio.play().catch(resolve);
+      });
+    }
+    if (token === readerToken) {
+      status.textContent = 'Leitura completa terminada • voz neural Piper';
+      stopBtn.hidden = true;
+    }
+  }
+  async function fetchHtml(url) {
+    const tries = [
+      'https://corsproxy.site/?' + encodeURIComponent(url),
+      'https://api.allorigins.win/get?url=' + encodeURIComponent(url)
+    ];
+    for (const endpoint of tries) {
+      try {
+        let t = await getText(endpoint, 18000);
+        if (endpoint.includes('allorigins')) {
+          try { t = JSON.parse(t).contents || ''; } catch (e) {}
+        }
+        if (t && t.length > 400) return t;
+      } catch (e) {}
+    }
+    throw new Error('html');
+  }
+  function extractArticle(html) {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    doc.querySelectorAll('script,style,noscript,iframe,nav,footer,header,aside,form').forEach(n => n.remove());
+    const root = doc.querySelector('article') || doc.querySelector('[itemprop="articleBody"]') || doc.querySelector('.materia, .content, .post-content, .entry-content') || doc.body;
+    const paras = Array.from(root.querySelectorAll('p')).map(p => p.textContent.replace(/\s+/g, ' ').trim()).filter(t => t.length > 60 && !/cookie|newsletter|assine|publicidade|whatsapp/i.test(t));
+    const text = paras.join('\n\n');
+    return text;
+  }
+  function similar(a, b, normText) {
+    const na = normText(a).replace(/[^a-z0-9]+/g, ' ').trim();
+    const nb = normText(b).replace(/[^a-z0-9]+/g, ' ').trim();
+    if (!na || !nb) return 0;
+    const wa = new Set(na.split(' ').filter(w => w.length > 3));
+    const wb = nb.split(' ').filter(w => w.length > 3);
+    if (!wa.size) return 0;
+    let hit = 0;
+    for (const w of wb) if (wa.has(w)) hit++;
+    return hit / wa.size;
+  }
+  async function publisherCandidates(title) {
+    const feeds = [
+      'https://www.bing.com/search?q=' + encodeURIComponent(title) + '&format=rss',
+      bingSearch(title)
+    ];
+    const found = [];
+    const norm = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    for (const feed of feeds) {
+      try {
+        const raw = await readFeed(feed, false);
+        const doc = new DOMParser().parseFromString(raw, 'text/xml');
+        for (const item of doc.querySelectorAll('item')) {
+          const t = textOf(item, ['title']);
+          const url = httpsUrl(textOf(item, ['link']));
+          const score = similar(title, t, norm);
+          if (score >= 0.35 && /^https:\/\//i.test(url) && !found.includes(url)) found.push(url);
+        }
+      } catch (e) {}
+    }
+    return found.slice(0, 6);
+  }
+
+  async function loadFull(article, actions, speak) {
+    const status = actions.querySelector('.fullState');
+    const box = actions.querySelector('.fullText');
+    const stopBtn = actions.querySelector('.fullStop');
+    status.textContent = 'Buscando a notícia completa…';
+    let text = article.body && article.body.length > 500 ? article.body : '';
+    let sourceUrl = article.url;
+    try {
+      if (!text) {
+        const candidates = [];
+        if (!/news\.google\.com/i.test(sourceUrl)) candidates.push(sourceUrl);
+        if (/news\.google\.com/i.test(sourceUrl) || !text) {
+          for (const url of await publisherCandidates(article.title)) candidates.push(url);
+        }
+        for (const url of candidates) {
+          try {
+            const html = await fetchHtml(url);
+            const got = extractArticle(html);
+            if (got.length > text.length) text = got;
+            if (text.length >= 500) break;
+          } catch (e) {}
+        }
+      }
+    } catch (e) {}
+    if (!text || text.length < 280) {
+      status.textContent = 'Não consegui abrir o texto completo desta matéria agora. A manchete sozinha não foi lida como se fosse a notícia inteira.';
+      return;
+    }
+    article.full = text;
+    box.textContent = text;
+    status.textContent = 'Notícia completa carregada • ' + text.length + ' caracteres';
+    if (speak) await speakFull(article.title + '. ' + text, status, stopBtn);
+  }
+
   window.mxTvNews = function (ctx) {
     const c = ctx.country;
-    const key = 'mx-tv-news-3-' + c.iso2;
+    const key = 'mx-tv-news-4-' + c.iso2;
     const area = ctx.area;
     area.innerHTML = '<div class=row><strong>' + ctx.esc(c.flag) + ' Notícias • ' + ctx.esc(c.name) + '</strong><button id=reloadNews>Atualizar</button></div>'
       + '<p role=status id=newsState></p><div id=countryIndex></div><div id=localStories></div><div id=countryStories></div><div id=archive></div>';
@@ -216,9 +414,18 @@
       const el = document.createElement('article');
       el.className = 'tile';
       const tag = a.kind === 'local' ? 'Jornal local · ' : '';
-      el.innerHTML = '<small>' + ctx.esc(tag + a.src) + ' · ' + ctx.esc(ctx.dt(a.time)) + '</small><h3>' + ctx.esc(a.title) + '</h3>';
-      ctx.readButton(el, a.title, '▶ Ouvir manchete');
-      el.insertAdjacentHTML('beforeend', '<p>' + ctx.link(a.url, 'Abrir matéria original') + '</p>');
+      el.innerHTML = '<small>' + ctx.esc(tag + a.src) + ' · ' + ctx.esc(ctx.dt(a.time)) + '</small><h3><button type="button" class="wide newsOpen">' + ctx.esc(a.title) + '</button></h3><div class="newsActions" hidden></div>';
+      const actions = el.querySelector('.newsActions');
+      el.querySelector('.newsOpen').onclick = () => {
+        actions.hidden = !actions.hidden;
+        if (!actions.hidden && !actions.dataset.ready) {
+          actions.dataset.ready = '1';
+          actions.innerHTML = '<button type="button" class="wide primary fullRead">Ler a notícia completa</button><button type="button" class="wide fullListen">▶ Ouvir a notícia completa</button><button type="button" class="wide fullStop" hidden>■ Parar leitura</button><p class="fullState" role="status"></p><div class="fullText" style="white-space:pre-line"></div><p>' + ctx.link(a.url, 'Abrir matéria original') + '</p>';
+          actions.querySelector('.fullRead').onclick = () => loadFull(a, actions, false);
+          actions.querySelector('.fullListen').onclick = () => loadFull(a, actions, true);
+          actions.querySelector('.fullStop').onclick = () => stopReader();
+        }
+      };
       return el;
     }
     function show(items) {
@@ -228,7 +435,21 @@
       const rest = items.filter(a => a.kind !== 'local');
       if (local.length) {
         localBox.innerHTML = '<p>Jornais locais</p>';
-        local.slice(0, 8).forEach(a => localBox.append(card(a)));
+        const buckets = new Map();
+        for (const a of local) {
+          if (!buckets.has(a.src)) buckets.set(a.src, []);
+          buckets.get(a.src).push(a);
+        }
+        const mixed = [];
+        let added = true;
+        while (added && mixed.length < 36) {
+          added = false;
+          for (const group of buckets.values()) {
+            const next = group.shift();
+            if (next) { mixed.push(next); added = true; }
+          }
+        }
+        mixed.forEach(a => localBox.append(card(a)));
       }
       if (rest.length) {
         const h = document.createElement('p');
