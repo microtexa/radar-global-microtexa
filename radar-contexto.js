@@ -1070,9 +1070,14 @@
         if (document.getElementById("mxBtnAtualizarPainel")) return;
         var check = document.getElementById("checkUpdates");
         var hub = document.getElementById("hub");
-        var area = document.getElementById("area");
+        /* No app o painel é #content (variável area); #area não existe. */
+        var area = document.getElementById("content") ||
+                   document.getElementById("area");
         var place = document.getElementById("place");
-        var noMonitor = hub || (place && /Monitor mundial/.test(place.textContent || ""));
+        var textoPainel = area ? (area.textContent || "") : "";
+        var noMonitor = hub ||
+          (place && /Monitor mundial/.test(place.textContent || "")) ||
+          /Instalador Android|Verificar no GitHub|Atualizar aplicativo/.test(textoPainel);
         if (!check && !noMonitor) return;
         var alvo = check ? (check.closest ? check.closest(".tile") || check.parentNode : check.parentNode)
                          : area;
@@ -1093,7 +1098,8 @@
     }
     injetar();
     try {
-      new MutationObserver(injetar).observe(document.body,
+      new MutationObserver(injetar).observe(
+        document.body || document.documentElement,
         { childList: true, subtree: true });
     } catch (e) {}
     setInterval(injetar, 1000);
@@ -1143,14 +1149,69 @@
         status.textContent = "Token guardado neste aparelho ✓";
       }
     }
+    function textoDe(el) { return el ? (el.textContent || "") : ""; }
+    function acharPorTexto(raiz, re) {
+      if (!raiz || !raiz.querySelectorAll) return null;
+      var els = raiz.querySelectorAll("button, a, p, div, strong, span");
+      for (var i = 0; i < els.length; i++) {
+        if (re.test(textoDe(els[i])) && els[i].children.length === 0) return els[i];
+      }
+      for (var j = 0; j < els.length; j++) {
+        if (re.test(textoDe(els[j]))) return els[j];
+      }
+      return null;
+    }
+    /* Âncoras em ordem: botão Atualizar injetado -> #checkUpdates/.tile
+       -> texto Instalador Android/Verificar no GitHub -> fim do painel
+       Monitor (#content com #hub ou título Monitor mundial). */
+    function acharAncora() {
+      var content = document.getElementById("content") ||
+                    document.getElementById("area");
+      var place = document.getElementById("place");
+      var hub = document.getElementById("hub");
+      var check = document.getElementById("checkUpdates");
+      var btn = document.getElementById("mxBtnAtualizarPainel");
+      var status = document.getElementById("mxAtualizarStatus");
+      var noMonitor = !!(hub || check ||
+        (place && /Monitor mundial/.test(textoDe(place))) ||
+        /Instalador Android|Verificar no GitHub|Atualizar aplicativo/
+          .test(textoDe(content)));
+      if (!noMonitor) return null;
+      if (status && status.parentNode) return { depoisDe: status };
+      if (btn && btn.parentNode) return { depoisDe: btn };
+      if (check) {
+        var tile = (check.closest && check.closest(".tile")) || check.parentNode;
+        if (tile) return { dentroDe: tile };
+      }
+      var porTexto = acharPorTexto(content,
+        /Instalador Android|Verificar no GitHub|Atualizar aplicativo/);
+      if (porTexto) {
+        var tile2 = (porTexto.closest && porTexto.closest(".tile")) ||
+                    porTexto.parentNode;
+        if (tile2) return { dentroDe: tile2 };
+      }
+      if (content) return { dentroDe: content };
+      if (hub && hub.parentNode) return { depoisDe: hub };
+      return null;
+    }
     function injetar() {
       try {
-        if (document.getElementById("mxCesiumTokenBox")) return;
-        var btnAtualizar = document.getElementById("mxBtnAtualizarPainel");
-        if (!btnAtualizar || !btnAtualizar.parentNode) return;
+        var existente = document.getElementById("mxCesiumTokenBox");
+        if (existente) {
+          if (existente.isConnected !== false && existente.parentNode) {
+            existente.style.display = "block";
+            existente.style.visibility = "visible";
+            existente.style.opacity = "1";
+            return;
+          }
+          try { existente.remove(); } catch (e) {}
+        }
+        var ancora = acharAncora();
+        if (!ancora) return;
         var box = document.createElement("div");
         box.id = "mxCesiumTokenBox";
-        box.style.cssText = "margin:16px 0 4px;padding:12px;" +
+        box.style.cssText = "display:block;visibility:visible;opacity:1;" +
+          "margin:16px 0 4px;padding:12px;" +
           "border:1px solid rgba(124,255,178,.35);border-radius:16px;" +
           "background:rgba(4,16,24,.55)";
         var titulo = document.createElement("p");
@@ -1238,14 +1299,20 @@
         box.appendChild(campo);
         box.appendChild(fileira);
         box.appendChild(status);
-        /* Abaixo do botão Atualizar agora (e do selo dele, se houver). */
-        var ancora = document.getElementById("mxAtualizarStatus") || btnAtualizar;
-        ancora.parentNode.insertBefore(box, ancora.nextSibling);
+        if (ancora.depoisDe && ancora.depoisDe.parentNode) {
+          ancora.depoisDe.parentNode.insertBefore(
+            box, ancora.depoisDe.nextSibling);
+        } else if (ancora.dentroDe) {
+          ancora.dentroDe.appendChild(box);
+        } else {
+          return;
+        }
       } catch (e) {}
     }
     injetar();
     try {
-      new MutationObserver(injetar).observe(document.body,
+      new MutationObserver(injetar).observe(
+        document.body || document.documentElement,
         { childList: true, subtree: true });
     } catch (e) {}
     setInterval(injetar, 1000);
