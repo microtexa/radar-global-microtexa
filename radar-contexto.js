@@ -73,6 +73,161 @@
   if (!document.getElementById("space") || typeof proj !== "function" ||
       typeof draw !== "function") return;
 
+
+  /* ===== Guarda anti appassets (foto 17:29) =====
+     No app, a origem é appassets.androidplatform.net. Qualquer URL
+     relativa do Cesium (Workers/Assets/Widgets) resolvida nessa
+     origem vira "Página da Web não disponível ERR_NAME_NOT_RESOLVED"
+     e cobre o Radar. Esta guarda roda ANTES de tudo:
+     - clique/form/window.open/history pra appassets: cancelado;
+     - Worker/fetch/XHR de asset Cesium em appassets: reescrito pro
+       CDN oficial absoluto;
+     - iframe que caiu na página de erro do WebView: removido, e o
+       globo canvas original volta (nunca erro visível). */
+  var MX_CDN_CESIUM =
+    "https://cesium.com/downloads/cesiumjs/releases/1.124/Build/Cesium/";
+  var MX_NO_APP = /appassets\.androidplatform\.net/i
+    .test(String(location.hostname || ""));
+  window.__mxNoApp = MX_NO_APP;
+  function mxEhAppassets(u) {
+    try { return /appassets\.androidplatform\.net/i
+      .test(new URL(String(u), location.href).hostname); }
+    catch (e) { return /appassets\.androidplatform\.net/i.test(String(u)); }
+  }
+  function mxReescreverCesium(u) {
+    var txt = String(u || "");
+    var m = txt.match(/(Workers|Assets|Widgets)\/[^?#\s"']*/);
+    if (m && (mxEhAppassets(txt) || !/^https?:\/\//i.test(txt))) {
+      return MX_CDN_CESIUM + m[0];
+    }
+    return txt;
+  }
+  window.__mxReescreverCesium = mxReescreverCesium;
+  if (!window.__mxGuardaAppassets) {
+    window.__mxGuardaAppassets = true;
+    try {
+      document.addEventListener("click", function (ev) {
+        var a = ev.target && ev.target.closest
+          ? ev.target.closest("a[href]") : null;
+        if (!a) return;
+        var href = a.getAttribute("href") || "";
+        if (/^#/.test(href)) return;
+        if (mxEhAppassets(a.href)) {
+          ev.preventDefault(); ev.stopPropagation();
+          window.__mxNavegacaoBloqueada = a.href;
+        }
+      }, true);
+      document.addEventListener("submit", function (ev) {
+        var f = ev.target;
+        if (f && f.action && mxEhAppassets(f.action)) {
+          ev.preventDefault(); ev.stopPropagation();
+        }
+      }, true);
+    } catch (e) {}
+    try {
+      var abrirOriginal = window.open;
+      window.open = function (u) {
+        if (u && mxEhAppassets(u)) {
+          window.__mxNavegacaoBloqueada = String(u); return null;
+        }
+        return abrirOriginal.apply(window, arguments);
+      };
+    } catch (e) {}
+    try {
+      ["pushState", "replaceState"].forEach(function (metodo) {
+        var original = history[metodo];
+        history[metodo] = function (estado, titulo, u) {
+          if (u && mxEhAppassets(u) &&
+              new URL(String(u), location.href).pathname !==
+                location.pathname) {
+            window.__mxNavegacaoBloqueada = String(u); return;
+          }
+          return original.apply(history, arguments);
+        };
+      });
+    } catch (e) {}
+    try {
+      var WorkerOriginal = window.Worker;
+      if (WorkerOriginal && !WorkerOriginal.__mxGuardado) {
+        var WorkerGuardado = function (u, opcoes) {
+          return new WorkerOriginal(mxReescreverCesium(u), opcoes);
+        };
+        WorkerGuardado.prototype = WorkerOriginal.prototype;
+        WorkerGuardado.__mxGuardado = true;
+        window.Worker = WorkerGuardado;
+      }
+    } catch (e) {}
+    try {
+      var fetchOriginal = window.fetch;
+      if (fetchOriginal && !fetchOriginal.__mxGuardado) {
+        var fetchGuardado = function (entrada, opcoes) {
+          try {
+            if (typeof entrada === "string") {
+              entrada = mxReescreverCesium(entrada);
+            } else if (entrada && entrada.url) {
+              var novo = mxReescreverCesium(entrada.url);
+              if (novo !== entrada.url) entrada = new Request(novo, entrada);
+            }
+          } catch (e) {}
+          return fetchOriginal.call(window, entrada, opcoes);
+        };
+        fetchGuardado.__mxGuardado = true;
+        window.fetch = fetchGuardado;
+      }
+    } catch (e) {}
+    try {
+      var xhrOpen = XMLHttpRequest.prototype.open;
+      if (!xhrOpen.__mxGuardado) {
+        var xhrGuardado = function (metodo, u) {
+          arguments[1] = mxReescreverCesium(u);
+          return xhrOpen.apply(this, arguments);
+        };
+        xhrGuardado.__mxGuardado = true;
+        XMLHttpRequest.prototype.open = xhrGuardado;
+      }
+    } catch (e) {}
+    /* Vigia de iframe quebrado: se algum iframe caiu na página de
+       erro do WebView (appassets/ERR_NAME_NOT_RESOLVED), remove ele
+       e restaura o globo canvas. Conteúdo legítimo não é tocado. */
+    var mxLimparIframesErro = function () {
+      try {
+        document.querySelectorAll("iframe").forEach(function (fr) {
+          var src = fr.getAttribute("src") || "";
+          var quebrado = false;
+          if (src && mxEhAppassets(src) &&
+              /(Workers|Assets|Widgets)\//.test(src)) quebrado = true;
+          if (!quebrado) {
+            try {
+              var doc = fr.contentDocument;
+              var texto = doc && doc.body
+                ? String(doc.body.textContent || "") : "";
+              if (/ERR_NAME_NOT_RESOLVED|Página da Web não disponível/i
+                  .test(texto) && mxEhAppassets(fr.src || src)) {
+                quebrado = true;
+              }
+            } catch (e) {}
+          }
+          if (quebrado) {
+            window.__mxIframeErroRemovido = src || fr.src || "";
+            try { fr.remove(); } catch (e) { fr.style.display = "none"; }
+            var cv = document.getElementById("space");
+            if (cv) cv.style.visibility = "";
+            if (typeof window.__mxFalharCesium === "function") {
+              window.__mxFalharCesium("iframe-appassets");
+            }
+          }
+        });
+      } catch (e) {}
+    };
+    window.__mxLimparIframesErro = mxLimparIframesErro;
+    setInterval(mxLimparIframesErro, 1000);
+    try {
+      new MutationObserver(mxLimparIframesErro)
+        .observe(document.documentElement,
+          { childList: true, subtree: true });
+    } catch (e) {}
+  }
+
   var stage = document.getElementById("stage");
   var content = document.getElementById("content");
   var streetBox = null, streetMap = null, suppressStreets = false;
@@ -1541,7 +1696,13 @@
     });
     T(function () { canvasOriginal.style.visibility = ""; });
     box = null; viewer = null; prediosIon = null; ionLigado = false;
+    T(function () {
+      if (typeof window.__mxLimparIframesErro === "function") {
+        window.__mxLimparIframesErro();
+      }
+    });
   }
+  window.__mxFalharCesium = falhar;
   /* Nunca deixar o WebView navegar pra endereço interno quebrado
      (appassets.androidplatform.net/...) — era a página de erro da foto. */
   T(function () {
@@ -1580,6 +1741,22 @@
     }, 15000);
     s.onload = function () {
       clearTimeout(prazo);
+      /* Prova real antes de abrir: worker tem que resolver no CDN
+         oficial absoluto. Se resolver em appassets/relativo, nem
+         tenta o 3D — fallback limpo pro globo canvas. */
+      try {
+        if (typeof Cesium !== "undefined" && Cesium.buildModuleUrl) {
+          if (Cesium.buildModuleUrl.setBaseUrl) {
+            Cesium.buildModuleUrl.setBaseUrl(CDN);
+          }
+          var prova = String(Cesium.buildModuleUrl(
+            "Workers/createGeometry.js") || "");
+          window.__mxCesiumWorkerUrl = prova;
+          if (prova.indexOf("https://cesium.com/") !== 0) {
+            falhar("worker-nao-absoluto"); return;
+          }
+        }
+      } catch (e) { falhar("worker-prova"); return; }
       /* Só abre o 3D se a foto de satélite carregar DE VERDADE neste
          aparelho (teste de tile com CORS). Esri -> OSM -> fallback
          pro globo canvas original, nunca globo preto. */
@@ -1717,9 +1894,9 @@
     T(function () {
       globo.baseColor = Cesium.Color.fromCssColorString("#0b3d66");
     });
-    globo.maximumScreenSpaceError = 2;     /* qualidade x celular */
-    viewer.resolutionScale = Math.min(window.devicePixelRatio || 1, 1.5);
-    T(function () { cena.postProcessStages.fxaa.enabled = true; });
+    globo.maximumScreenSpaceError = window.__mxNoApp ? 3 : 2; /* app: seguro */
+    viewer.resolutionScale = window.__mxNoApp ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
+    T(function () { cena.postProcessStages.fxaa.enabled = !window.__mxNoApp; });
     /* Crédito da fonte pequeno, sem cobrir os ícones. */
     T(function () {
       var cred = box.querySelector(".cesium-widget-credits");
@@ -2355,6 +2532,18 @@
     }).observe(content, { childList: true, subtree: false });
   });
 
+  /* Qualquer erro de worker/appassets depois de abrir: fallback
+     limpo pro canvas, sem página de erro visível. */
+  T(function () {
+    var vigiarErro = function (ev) {
+      var msg = String((ev && (ev.message || ev.reason)) || "");
+      if (/appassets|ERR_NAME_NOT_RESOLVED|Worker/i.test(msg) && viewer) {
+        falhar("erro-worker");
+      }
+    };
+    window.addEventListener("error", vigiarErro);
+    window.addEventListener("unhandledrejection", vigiarErro);
+  });
   carregarCesium();
 })();
 
