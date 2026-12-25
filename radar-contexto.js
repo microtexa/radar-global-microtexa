@@ -985,3 +985,56 @@
   } catch (e) {}
 })();
 
+/* Botão Atualizar + selo sem sobrepor: o carregador do APK cria
+   #mxBtnAtualizar fixo top:14px/right:14px (cobre ícones coloridos)
+   e #mxAtualizado top:64px (cobre "ATLAS • 01"). Aqui reposiciona:
+   botão pequeno no canto inferior direito, acima do ícone Monitor;
+   selo temporário acima da legenda, some em ~3s. No site, onde não
+   há carregador, cria o mesmo botão (recarrega buscando o novo). */
+(function () {
+  "use strict";
+  try {
+    if (window.__mxBtnPos) return;
+    window.__mxBtnPos = true;
+    var BTN = "position:fixed;top:auto;right:10px;bottom:150px;left:auto;z-index:99999;" +
+      "background:rgba(6,24,32,.92);color:#7CFFB2;border:1px solid rgba(124,255,178,.6);" +
+      "border-radius:999px;padding:6px 12px;font:700 13px system-ui,sans-serif;" +
+      "cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.45)";
+    var SELO = "position:fixed;top:auto;bottom:112px;left:50%;transform:translateX(-50%);" +
+      "z-index:99998;background:rgba(6,24,32,.92);color:#7CFFB2;" +
+      "border:1px solid rgba(124,255,178,.5);border-radius:999px;padding:6px 14px;" +
+      "font:600 13px system-ui,sans-serif;pointer-events:none;transition:opacity .3s";
+    function arrumar() {
+      try {
+        var b = document.getElementById("mxBtnAtualizar");
+        if (!b) {
+          b = document.createElement("button");
+          b.id = "mxBtnAtualizar"; b.type = "button";
+          b.textContent = "⟳ Atualizar";
+          b.title = "Buscar a versão mais nova no GitHub";
+          b.onclick = function () { try { location.reload(); } catch (e) {} };
+          document.body.appendChild(b);
+        }
+        if (b.style.cssText !== BTN) b.style.cssText = BTN;
+        var el = document.getElementById("mxAtualizado");
+        if (el) {
+          var op = el.style.opacity || "0";
+          if (el.style.cssText.indexOf("bottom:112px") < 0) {
+            el.style.cssText = SELO + ";opacity:" + op;
+          }
+          if (op === "1" && !el._mxT) {
+            el._mxT = setTimeout(function () {
+              el.style.opacity = "0"; el._mxT = null;
+            }, 3000);
+          }
+        }
+      } catch (e) {}
+    }
+    arrumar();
+    try {
+      new MutationObserver(arrumar).observe(document.body,
+        { childList: true, subtree: false });
+    } catch (e) {}
+    setInterval(arrumar, 2000);
+  } catch (e) {}
+})();
