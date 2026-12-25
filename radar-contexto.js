@@ -1624,7 +1624,8 @@
   window.__mxEhTV = EH_TV;
   window.__mxCesiumDiagnostico = {
     ehTV: EH_TV, perfil: EH_TV ? "tv-muito-leve" : "normal",
-    cdn: "", tentativasCdn: 0, imagery: "", motivoFallback: ""
+    cdn: "", tentativasCdn: 0, imagery: "", motivoFallback: "",
+    tilesBaseProntos: false, globoClaro: true
   };
   if (EH_TV) {
     /* Foto do André 2026-12-25 18:35: Cesium abriu na TV mas ficou
@@ -1718,18 +1719,6 @@
     }, true);
   });
 
-  function testarTile(url, cb, prazoMs) {
-    var feito = false;
-    var fim = function (ok) { if (!feito) { feito = true; cb(ok); } };
-    try {
-      var img = new Image();
-      img.crossOrigin = "anonymous";
-      img.onload = function () { fim(img.naturalWidth > 0); };
-      img.onerror = function () { fim(false); };
-      setTimeout(function () { fim(false); }, prazoMs || 8000);
-      img.src = url + (url.indexOf("?") < 0 ? "?" : "&") + "mx=" + Date.now();
-    } catch (e) { fim(false); }
-  }
   function carregarCesium(indiceCdn) {
     /* Base absoluta ANTES do Cesium.js: Workers/Assets/Widgets resolvem
        no CDN, nunca relativos a appassets.androidplatform.net (app).
@@ -1755,7 +1744,7 @@
     s.async = true;
     function tentarProximoCdn(motivo) {
       if (carga !== cargaCesiumAtual || viewer) return;
-      if (EH_TV && indice + 1 < CDNS.length) {
+      if (indice + 1 < CDNS.length) {
         window.__mxCesium = "carregando-cdn-reserva";
         carregarCesium(indice + 1);
       } else {
@@ -1787,40 +1776,19 @@
           }
         }
       } catch (e) { tentarProximoCdn("worker-prova"); return; }
-      /* TV: imagery DIRETA, sem teste prévio de tile. O teste com
-         Image+cache-buster segurava a abertura e, mesmo abrindo,
-         não garantia os tiles do Cesium (foto azul só com pontos).
-         Abre já com a Esri e a vigilância dentro do Viewer troca de
-         fonte se os tiles reais falharem (services -> OSM -> CARTO).
-         Fora da TV, segue o teste Esri -> OSM de antes. */
-      if (EH_TV) {
-        fonteImagery = "esri";
-        T(function () {
-          window.__mxCesiumDiagnostico.imagery = "esri-direta-tv-sem-teste";
-        });
-        T(iniciar) || falhar("iniciar");
-        return;
-      }
-      var prazoTile = 8000;
-      testarTile("https://server.arcgisonline.com/ArcGIS/rest/services/" +
-          "World_Imagery/MapServer/tile/2/1/1", function (okEsri) {
-        if (carga !== cargaCesiumAtual || viewer) return;
-        if (okEsri) {
-          fonteImagery = "esri";
-          T(function () { window.__mxCesiumDiagnostico.imagery = "esri"; });
-          T(iniciar) || falhar("iniciar"); return;
-        }
-        testarTile("https://tile.openstreetmap.org/2/1/1.png", function (okOsm) {
-          if (carga !== cargaCesiumAtual || viewer) return;
-          if (okOsm) {
-            fonteImagery = "osm";
-            T(function () { window.__mxCesiumDiagnostico.imagery = "osm"; });
-            T(iniciar) || falhar("iniciar");
-          } else {
-            falhar("imagery");
-          }
-        }, prazoTile);
-      }, prazoTile);
+      /* App, TV e site: imagery Esri DIRETA, sem teste prévio de
+         tile com Image. Foto do André 2026-12-25 18:41 (app):
+         globo PRETO só com nomes/pinos — o teste não garantia os
+         tiles reais do Cesium e segurava a abertura. Abre já com
+         a Esri e a vigilância dentro do Viewer troca de fonte se
+         os tiles REAIS da camada base falharem/travarem:
+         Esri server -> Esri services -> OSM -> CARTO -> canvas. */
+      fonteImagery = "esri";
+      T(function () {
+        window.__mxCesiumDiagnostico.imagery = "esri-direta-sem-teste";
+      });
+      T(iniciar) || falhar("iniciar");
+      return;
     };
     s.onerror = function () {
       clearTimeout(prazo);
@@ -1855,6 +1823,34 @@
     });
   }
 
+  /* Globo CLARO sempre (app/TV/site): sem iluminação dia/noite,
+     sem HDR escurecendo, camada base opaca e clara. Reafirmado na
+     abertura, ao trocar de fonte, ao ligar o ion na mão e a cada
+     2s — nada (ion/terreno/sensor) deixa a foto preta. */
+  function globoClaro() {
+    T(function () {
+      if (!viewer) return;
+      var cena = viewer.scene, globo = cena.globe;
+      globo.enableLighting = false;
+      globo.dynamicAtmosphereLighting = false;
+      globo.showGroundAtmosphere = false;
+      cena.highDynamicRange = false;
+      globo.baseColor = Cesium.Color.fromCssColorString("#14507e");
+      var camadas = viewer.imageryLayers;
+      for (var i = 0; i < camadas.length; i++) {
+        var camada = camadas.get(i);
+        camada.show = true;
+        camada.alpha = i === 0 ? 1 : 0.92;
+        camada.brightness = i === 0 ? 1.12 : 1;
+        camada.contrast = 1;
+        camada.gamma = 1;
+        camada.hue = 0;
+        camada.saturation = 1;
+      }
+    });
+  }
+  window.__mxGloboClaro = globoClaro;
+
   /* Cesium ion com o token guardado SÓ no aparelho (campo no painel
      Monitor). Terreno mundial (asset 1) + prédios OSM 3D (asset
      96188). Qualquer erro: segue Esri/Ellipsoid, sem quebrar. */
@@ -1881,11 +1877,26 @@
               viewer.scene.primitives.add(prediosIon);
             }
             ionLigado = true;
-            window.__mxCesiumIon = "ligado";
+            window.__mxCesiumIon = "ligado-manual";
+            globoClaro(); /* ion nunca escurece a foto */
             resolve(true);
           } catch (e) { resolve(false); }
         }).catch(function () {
-          window.__mxCesiumIon = "erro";
+          /* Erro no ion: volta pro elipsoide sem prédios e foto
+             clara continua — nunca globo preto por causa do ion. */
+          T(function () {
+            if (viewer) {
+              viewer.terrainProvider =
+                new Cesium.EllipsoidTerrainProvider();
+              if (prediosIon) {
+                viewer.scene.primitives.remove(prediosIon);
+                prediosIon = null;
+              }
+            }
+          });
+          ionLigado = false;
+          window.__mxCesiumIon = "erro-sem-escurecer";
+          globoClaro();
           resolve(false);
         });
       } catch (e) { resolve(false); }
@@ -1943,9 +1954,11 @@
       geocoder: false, homeButton: false, sceneModePicker: false,
       navigationHelpButton: false, fullscreenButton: false,
       infoBox: false, selectionIndicator: false,
-      baseLayer: new Cesium.ImageryLayer(fonteImagery === "osm"
-        ? provedorOsm()
-        : provedorEsri("World_Imagery", "Esri, Maxar, Earthstar Geographics")),
+      baseLayer: new Cesium.ImageryLayer(
+        provedorEsri("World_Imagery",
+          "Esri, Maxar, Earthstar Geographics"),
+        { alpha: 1, brightness: 1.12, contrast: 1, gamma: 1,
+          saturation: 1, show: true }),
       terrainProvider: new Cesium.EllipsoidTerrainProvider(),
       requestRenderMode: false,
       targetFrameRate: EH_TV ? (baixo ? 15 : 20) : undefined,
@@ -1963,7 +1976,7 @@
     T(function () {
       /* TV: UMA camada de imagery só. A camada de nomes Esri por cima
          dobrava os pedidos de tile e competia com a foto. */
-      if (fonteImagery === "osm" || baixo || EH_TV) return;
+      if (baixo || EH_TV) return;
       var nomes = viewer.imageryLayers.addImageryProvider(
         provedorEsri("Reference/World_Boundaries_and_Places", "Esri"));
       nomes.alpha = 0.92;
@@ -1977,18 +1990,19 @@
        fonte a cada 20s em vez de ficar azul pra sempre. */
     var errosTile = 0, maxTilesFila = 0;
     var tilesProntos = false;
-    var proximasFontes = EH_TV ? [
+    var proximasFontes = [
       { nome: "esri-services", criar: function () {
           return provedorEsri("World_Imagery",
             "Esri, Maxar, Earthstar Geographics",
             "services.arcgisonline.com"); } },
       { nome: "osm", criar: provedorOsm },
       { nome: "carto", criar: provedorCarto }
-    ] : (fonteImagery === "osm" ? [] :
-      [{ nome: "osm", criar: provedorOsm }]);
+    ];
     function tilesJaProntos() {
-      /* Só a nossa marca: globe.tilesLoaded pode ser true com a fila
-         vazia mesmo se todos os tiles falharam (globo azul). */
+      /* Só tile REAL da camada BASE conta. Bug da foto 18:41:
+         tile da camada de NOMES pronto marcava a foto como pronta
+         e travava a reserva — globo preto só com nomes/pinos.
+         globe.tilesLoaded também pode ser true com tudo falhando. */
       return tilesProntos;
     }
     function trocarFonte(motivo) {
@@ -2002,6 +2016,7 @@
         var camada = viewer.imageryLayers.addImageryProvider(
           proxima.criar(), 0);
         vigiarImagery(camada.imageryProvider);
+        globoClaro();
         return true;
       });
     }
@@ -2012,37 +2027,72 @@
           if (errosTile > 6) trocarFonte("erro");
         });
       });
+      /* Sucesso REAL da base: embrulha requestImage do provedor
+         base. Nome/pino pronto NÃO marca foto pronta. */
+      T(function () {
+        if (!provedor || provedor.__mxVigiado ||
+            typeof provedor.requestImage !== "function") return;
+        provedor.__mxVigiado = true;
+        var original = provedor.requestImage;
+        provedor.requestImage = function () {
+          var resultado;
+          try {
+            resultado = original.apply(provedor, arguments);
+          } catch (e) {
+            errosTile++;
+            if (errosTile > 6) trocarFonte("erro");
+            throw e;
+          }
+          if (resultado && typeof resultado.then === "function") {
+            return resultado.then(function (imagem) {
+              if (imagem) {
+                tilesProntos = true;
+                T(function () {
+                  window.__mxCesiumDiagnostico.tilesBaseProntos = true;
+                });
+              }
+              return imagem;
+            }, function (erro) {
+              errosTile++;
+              if (errosTile > 6) trocarFonte("erro");
+              throw erro;
+            });
+          }
+          if (resultado) tilesProntos = true;
+          return resultado;
+        };
+      });
     }
     vigiarImagery(viewer.imageryLayers.get(0).imageryProvider);
-    if (EH_TV) {
-      (function vigiaTempoImagery() {
-        setTimeout(function () {
-          if (!viewer || tilesJaProntos()) return;
+    /* Vigia de tempo em TODAS as plataformas: sem tile real da
+       base no prazo, próxima fonte; acabaram as fontes e nada
+       pintou, volta o globo canvas original — nunca preto. */
+    (function vigiaTempoImagery() {
+      setTimeout(function () {
+        if (!viewer || tilesJaProntos()) return;
+        if (proximasFontes.length) {
           trocarFonte("tempo");
-          if (proximasFontes.length) vigiaTempoImagery();
-        }, 20000);
-      })();
-    }
+          vigiaTempoImagery();
+        } else {
+          falhar("imagery-tiles");
+        }
+      }, EH_TV ? 20000 : 15000);
+    })();
 
     var cena = viewer.scene, globo = cena.globe;
     /* TV: sem atmosfera/skybox/sol/lua/FXAA/antialias — a foto de
        satélite continua, o custo de GPU cai muito. */
     T(function () { cena.skyAtmosphere.show = !EH_TV; });
     T(function () { if (cena.skyBox) cena.skyBox.show = !EH_TV; });
-    T(function () { if (cena.sun) cena.sun.show = !EH_TV; });
-    T(function () { if (cena.moon) cena.moon.show = !EH_TV; });
+    T(function () { if (cena.sun) cena.sun.show = false; });
+    T(function () { if (cena.moon) cena.moon.show = false; });
     T(function () {
       cena.backgroundColor = Cesium.Color.fromCssColorString("#020611");
     });
     cena.fog.enabled = false;
-    /* Sem iluminação dia/noite: ela deixava o globo PRETO no aparelho.
-       Foto de satélite sempre visível, igual ao God's Eye de dia. */
-    globo.enableLighting = false;
-    globo.dynamicAtmosphereLighting = false;
-    globo.showGroundAtmosphere = false;
-    T(function () {
-      globo.baseColor = Cesium.Color.fromCssColorString("#0b3d66");
-    });
+    /* Dia sempre: sem iluminação dia/noite, sem HDR, foto clara
+       (globoClaro reafirma a cada 2s e após ion/troca de fonte). */
+    globoClaro();
     /* TV muito leve: erro de tela alto = tiles de nível baixo (foto
        aparece rápido e nítida o bastante de longe), metade da
        resolução do painel e cache de tiles pequeno. */
@@ -2132,10 +2182,9 @@
         /* Foto pronta = fila zerou e nem todos os tiles falharam.
            Se todos falharam, tilesProntos fica false e a cadeia de
            reserva (erro/tempo) troca a fonte. */
-        if (restam === 0 && maxTilesFila > 0 &&
-            errosTile < maxTilesFila) {
-          tilesProntos = true;
-        }
+        /* NÃO marca tilesProntos aqui: a fila mistura base+nomes e
+           nome pronto escondia foto preta. Só requestImage da
+           camada base marca (vigiarImagery). */
       });
       setTimeout(function () {
         /* Só cai pro canvas se TODAS as fontes falharem de verdade;
@@ -2144,27 +2193,25 @@
             !proximasFontes.length) {
           falhar("imagery-tiles");
         }
-      }, EH_TV ? 90000 : 12000);
+      }, EH_TV ? 90000 : 70000);
     });
     canvasOriginal.style.visibility = "hidden";
     window.__mxCesium = "ativo";
-    /* Token salvo no aparelho? Liga terreno + prédios 3D do ion.
-       Sem token ou com erro, fica a foto de satélite Esri atual. */
+    /* Ion NUNCA liga sozinho (app/TV/site): terreno/prédios do
+       ion competiam com a foto e o globo ficava preto só com
+       nomes/pinos. Token salvo continua guardado; só liga na mão
+       pelo painel Monitor (Salvar/Testar), e aí globoClaro()
+       reafirma o dia. Sem ion, foto Esri direta é o padrão. */
     T(function () {
       var token = "";
       try {
         token = (typeof window.__mxTokenCesium === "function"
           ? window.__mxTokenCesium() : "") || "";
       } catch (e) {}
-      if (token && !baixo && !EH_TV) {
-        aplicarIon(token);
-      } else if (token && EH_TV) {
-        /* TV leve: terreno/prédios ion NÃO ligam sozinhos (pesados,
-           competem com a foto). Celular/site seguem ligando; na TV,
-           só se o André testar o token na mão pelo painel. */
-        window.__mxCesiumIon = "desligado-tv-leve";
-      }
+      window.__mxCesiumIon = token
+        ? "guardado-manual-nao-automatico" : "sem-token";
     });
+    globoClaro();
     ligarControles();
     ligarClique();
     /* TV: a foto de satélite entra primeiro; os poucos pontos só
@@ -2518,6 +2565,7 @@
 
   function vigiarFlagsESensor() {
     if (!viewer) return;
+    globoClaro(); /* dia sempre, mesmo se ion/sensor mexer */
     var assinatura = T(function () {
       return JSON.stringify(window.mxFlags || {});
     }) || "";
