@@ -1623,15 +1623,23 @@
       (window.screen && window.screen.height) || 0));
   window.__mxEhTV = EH_TV;
   window.__mxCesiumDiagnostico = {
-    ehTV: EH_TV, perfil: EH_TV ? "tv-leve" : "normal",
+    ehTV: EH_TV, perfil: EH_TV ? "tv-muito-leve" : "normal",
     cdn: "", tentativasCdn: 0, imagery: "", motivoFallback: ""
   };
   if (EH_TV) {
-    /* Tetos da TV: câmeras do Brasil/Reino Unido continuam na frente
-       na ordenação; o corte é no excesso que travava a GPU/memória. */
-    LIMITES.avioes = 140; LIMITES.portos = 80; LIMITES.satelites = 50;
-    LIMITES.cameras = 360; LIMITES.natureza = 120; LIMITES.outros = 120;
-    LIMITES.total = 720; LIMITES.trilhas = 40;
+    /* Foto do André 2026-12-25 18:35: Cesium abriu na TV mas ficou
+       azul só com pontos, sem foto de satélite — pesado demais pra
+       TV (720 pontos + modelos 3D + 2 camadas de imagery competindo
+       com os tiles). TV agora é MUITO leve: poucos pontos no total,
+       câmeras do Brasil/Reino Unido continuam na frente. Celular e
+       site de PC não mudam. */
+    LIMITES.avioes = 40; LIMITES.portos = 20; LIMITES.satelites = 15;
+    LIMITES.cameras = 60; LIMITES.natureza = 30; LIMITES.outros = 20;
+    LIMITES.cidades = 20; LIMITES.total = 165; LIMITES.trilhas = 0;
+    T(function () {
+      window.__mxCesiumDiagnostico.limitePontos = LIMITES.total;
+      window.__mxCesiumDiagnostico.resolucao = 0.5;
+    });
   }
 
   var CDNS = [
@@ -1779,11 +1787,21 @@
           }
         }
       } catch (e) { tentarProximoCdn("worker-prova"); return; }
-      /* Foto de satélite: Esri -> OSM. Na TV o teste espera 25s em
-         cada fonte; se o teste não confirmar, ainda abre o Cesium
-         (base azul-oceano, nunca preto) e a vigilância de tiles só
-         cai pro canvas se houver erros reais sustentados. */
-      var prazoTile = EH_TV ? 25000 : 8000;
+      /* TV: imagery DIRETA, sem teste prévio de tile. O teste com
+         Image+cache-buster segurava a abertura e, mesmo abrindo,
+         não garantia os tiles do Cesium (foto azul só com pontos).
+         Abre já com a Esri e a vigilância dentro do Viewer troca de
+         fonte se os tiles reais falharem (services -> OSM -> CARTO).
+         Fora da TV, segue o teste Esri -> OSM de antes. */
+      if (EH_TV) {
+        fonteImagery = "esri";
+        T(function () {
+          window.__mxCesiumDiagnostico.imagery = "esri-direta-tv-sem-teste";
+        });
+        T(iniciar) || falhar("iniciar");
+        return;
+      }
+      var prazoTile = 8000;
       testarTile("https://server.arcgisonline.com/ArcGIS/rest/services/" +
           "World_Imagery/MapServer/tile/2/1/1", function (okEsri) {
         if (carga !== cargaCesiumAtual || viewer) return;
@@ -1798,12 +1816,6 @@
             fonteImagery = "osm";
             T(function () { window.__mxCesiumDiagnostico.imagery = "osm"; });
             T(iniciar) || falhar("iniciar");
-          } else if (EH_TV) {
-            fonteImagery = "esri";
-            T(function () {
-              window.__mxCesiumDiagnostico.imagery = "sem-confirmacao-tv";
-            });
-            T(iniciar) || falhar("iniciar");
           } else {
             falhar("imagery");
           }
@@ -1817,18 +1829,29 @@
     document.head.appendChild(s);
   }
 
-  function provedorEsri(servico, credito) {
+  function provedorEsri(servico, credito, host) {
     return new Cesium.UrlTemplateImageryProvider({
-      url: "https://server.arcgisonline.com/ArcGIS/rest/services/" +
-        servico + "/MapServer/tile/{z}/{y}/{x}",
-      credit: credito, maximumLevel: EH_TV ? 17 : 18
+      url: "https://" + (host || "server.arcgisonline.com") +
+        "/ArcGIS/rest/services/" + servico + "/MapServer/tile/{z}/{y}/{x}",
+      credit: credito, maximumLevel: EH_TV ? 15 : 18,
+      tileWidth: 256, tileHeight: 256, hasAlphaChannel: false
     });
   }
   function provedorOsm() {
     return new Cesium.UrlTemplateImageryProvider({
       url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
       credit: "© OpenStreetMap contributors",
-      maximumLevel: EH_TV ? 18 : 19
+      maximumLevel: EH_TV ? 16 : 19, tileWidth: 256, tileHeight: 256
+    });
+  }
+  /* Última reserva da TV: mapa CARTO (não é satélite, mas é mapa
+     visível em vez de globo azul vazio). Só entra se Esri nos dois
+     hosts e OSM falharem nos tiles reais. */
+  function provedorCarto() {
+    return new Cesium.UrlTemplateImageryProvider({
+      url: "https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png",
+      credit: "© OpenStreetMap contributors © CARTO",
+      maximumLevel: 16, tileWidth: 256, tileHeight: 256
     });
   }
 
@@ -1906,7 +1929,7 @@
     perfilBaixoTV = !!baixo;
     T(function () {
       window.__mxCesiumDiagnostico.perfil = baixo ? "tv-ultra-leve" :
-        (EH_TV ? "tv-leve" : "normal");
+        (EH_TV ? "tv-muito-leve" : "normal");
     });
     box = document.createElement("div");
     box.id = "mxCesium";
@@ -1925,7 +1948,7 @@
         : provedorEsri("World_Imagery", "Esri, Maxar, Earthstar Geographics")),
       terrainProvider: new Cesium.EllipsoidTerrainProvider(),
       requestRenderMode: false,
-      targetFrameRate: EH_TV ? (baixo ? 24 : 30) : undefined,
+      targetFrameRate: EH_TV ? (baixo ? 15 : 20) : undefined,
       contextOptions: {
         requestWebgl1: !!baixo,
         allowTextureFilterAnisotropic: !EH_TV,
@@ -1938,35 +1961,68 @@
     });
     /* Nomes de cidades/países por cima da foto de satélite. */
     T(function () {
-      if (fonteImagery === "osm" || baixo) return;
+      /* TV: UMA camada de imagery só. A camada de nomes Esri por cima
+         dobrava os pedidos de tile e competia com a foto. */
+      if (fonteImagery === "osm" || baixo || EH_TV) return;
       var nomes = viewer.imageryLayers.addImageryProvider(
         provedorEsri("Reference/World_Boundaries_and_Places", "Esri"));
       nomes.alpha = 0.92;
     });
-    /* Imagery: Esri -> OSM se houver erros reais. Na TV a vigilância
-       dura 60s e só derruba pro canvas se nenhum tile ficar pronto
-       E os erros forem sustentados — lentidão sozinha não derruba. */
-    var errosTile = 0, trocouOsm = fonteImagery === "osm";
+    /* Imagery direta com cadeia de reserva pelos tiles REAIS:
+       TV: Esri(server) -> Esri(services) -> OSM -> CARTO.
+       Fora da TV: Esri -> OSM, como antes.
+       Troca só se nenhum tile ficou pronto: erro isolado com foto
+       já na tela não troca nada. Na TV, se os tiles travarem sem
+       erro (rede pendurada), um vigia de tempo força a próxima
+       fonte a cada 20s em vez de ficar azul pra sempre. */
+    var errosTile = 0, maxTilesFila = 0;
     var tilesProntos = false;
+    var proximasFontes = EH_TV ? [
+      { nome: "esri-services", criar: function () {
+          return provedorEsri("World_Imagery",
+            "Esri, Maxar, Earthstar Geographics",
+            "services.arcgisonline.com"); } },
+      { nome: "osm", criar: provedorOsm },
+      { nome: "carto", criar: provedorCarto }
+    ] : (fonteImagery === "osm" ? [] :
+      [{ nome: "osm", criar: provedorOsm }]);
+    function tilesJaProntos() {
+      /* Só a nossa marca: globe.tilesLoaded pode ser true com a fila
+         vazia mesmo se todos os tiles falharam (globo azul). */
+      return tilesProntos;
+    }
+    function trocarFonte(motivo) {
+      if (!viewer || tilesJaProntos() || !proximasFontes.length) return false;
+      var proxima = proximasFontes.shift();
+      errosTile = 0; maxTilesFila = 0;
+      return !!T(function () {
+        window.__mxCesiumDiagnostico.imagery =
+          proxima.nome + "-reserva-" + motivo;
+        viewer.imageryLayers.remove(viewer.imageryLayers.get(0), true);
+        var camada = viewer.imageryLayers.addImageryProvider(
+          proxima.criar(), 0);
+        vigiarImagery(camada.imageryProvider);
+        return true;
+      });
+    }
     function vigiarImagery(provedor) {
       T(function () {
         provedor.errorEvent.addEventListener(function () {
           errosTile++;
-          if (!trocouOsm && errosTile > 8 && viewer) {
-            trocouOsm = true;
-            errosTile = 0;
-            T(function () {
-              window.__mxCesiumDiagnostico.imagery = "osm-reserva";
-              viewer.imageryLayers.remove(viewer.imageryLayers.get(0), true);
-              var camada = viewer.imageryLayers.addImageryProvider(
-                provedorOsm(), 0);
-              vigiarImagery(camada.imageryProvider);
-            });
-          }
+          if (errosTile > 6) trocarFonte("erro");
         });
       });
     }
     vigiarImagery(viewer.imageryLayers.get(0).imageryProvider);
+    if (EH_TV) {
+      (function vigiaTempoImagery() {
+        setTimeout(function () {
+          if (!viewer || tilesJaProntos()) return;
+          trocarFonte("tempo");
+          if (proximasFontes.length) vigiaTempoImagery();
+        }, 20000);
+      })();
+    }
 
     var cena = viewer.scene, globo = cena.globe;
     /* TV: sem atmosfera/skybox/sol/lua/FXAA/antialias — a foto de
@@ -1987,12 +2043,24 @@
     T(function () {
       globo.baseColor = Cesium.Color.fromCssColorString("#0b3d66");
     });
-    globo.maximumScreenSpaceError = baixo ? 6 :
-      (EH_TV ? 4 : (window.__mxNoApp ? 3 : 2));
-    viewer.resolutionScale = baixo ? 0.5 :
-      (EH_TV ? 0.7 : (window.__mxNoApp ? 1 :
+    /* TV muito leve: erro de tela alto = tiles de nível baixo (foto
+       aparece rápido e nítida o bastante de longe), metade da
+       resolução do painel e cache de tiles pequeno. */
+    globo.maximumScreenSpaceError = baixo ? 10 :
+      (EH_TV ? 8 : (window.__mxNoApp ? 3 : 2));
+    viewer.resolutionScale = baixo ? 0.4 :
+      (EH_TV ? 0.5 : (window.__mxNoApp ? 1 :
         Math.min(window.devicePixelRatio || 1, 1.5)));
-    T(function () { globo.tileCacheSize = EH_TV ? 50 : 100; });
+    T(function () { globo.tileCacheSize = EH_TV ? 24 : 100; });
+    T(function () {
+      if (EH_TV) {
+        cena.highDynamicRange = false;
+        if ("msaaSamples" in cena) cena.msaaSamples = 1;
+        if ("loadingDescendantLimit" in globo) {
+          globo.loadingDescendantLimit = 8;
+        }
+      }
+    });
     T(function () {
       if (EH_TV) {
         globo.preloadAncestors = false;
@@ -2060,15 +2128,23 @@
     });
     T(function () {
       globo.tileLoadProgressEvent.addEventListener(function (restam) {
-        if (restam === 0 && (errosTile === 0 || globo.tilesLoaded)) {
+        if (restam > maxTilesFila) maxTilesFila = restam;
+        /* Foto pronta = fila zerou e nem todos os tiles falharam.
+           Se todos falharam, tilesProntos fica false e a cadeia de
+           reserva (erro/tempo) troca a fonte. */
+        if (restam === 0 && maxTilesFila > 0 &&
+            errosTile < maxTilesFila) {
           tilesProntos = true;
         }
       });
       setTimeout(function () {
-        if (viewer && !tilesProntos && errosTile > 8) {
+        /* Só cai pro canvas se TODAS as fontes falharem de verdade;
+           com reserva restante, a cadeia continua tentando. */
+        if (viewer && !tilesProntos && errosTile > 6 &&
+            !proximasFontes.length) {
           falhar("imagery-tiles");
         }
-      }, EH_TV ? 60000 : 12000);
+      }, EH_TV ? 90000 : 12000);
     });
     canvasOriginal.style.visibility = "hidden";
     window.__mxCesium = "ativo";
@@ -2080,19 +2156,31 @@
         token = (typeof window.__mxTokenCesium === "function"
           ? window.__mxTokenCesium() : "") || "";
       } catch (e) {}
-      if (token && !baixo) {
-        if (EH_TV) {
-          /* Terreno/prédios ion só depois do globo estável na TV. */
-          setTimeout(function () { if (viewer) aplicarIon(token); }, 20000);
-        } else {
-          aplicarIon(token);
-        }
+      if (token && !baixo && !EH_TV) {
+        aplicarIon(token);
+      } else if (token && EH_TV) {
+        /* TV leve: terreno/prédios ion NÃO ligam sozinhos (pesados,
+           competem com a foto). Celular/site seguem ligando; na TV,
+           só se o André testar o token na mão pelo painel. */
+        window.__mxCesiumIon = "desligado-tv-leve";
       }
     });
     ligarControles();
     ligarClique();
-    sincronizar(true);
-    setInterval(function () { T(function () { sincronizar(false); }); }, 5000);
+    /* TV: a foto de satélite entra primeiro; os poucos pontos só
+       sincronizam 6s depois e depois a cada 10s. Fora da TV, 5s
+       como antes. Assinatura de flags já nasce atual pra o vigia
+       não sincronizar antes da hora. */
+    assinaturaFlags = T(function () {
+      return JSON.stringify(window.mxFlags || {});
+    }) || "";
+    if (EH_TV) {
+      setTimeout(function () { T(function () { sincronizar(true); }); }, 6000);
+    } else {
+      sincronizar(true);
+    }
+    setInterval(function () { T(function () { sincronizar(false); }); },
+      EH_TV ? 10000 : 5000);
     setInterval(vigiarFlagsESensor, 2000);
     T(function () {
       cena.preRender.addEventListener(function () {
@@ -2192,9 +2280,10 @@
   function criarEntidade(p, cat) {
     var visual = VISUAL[cat] || VISUAL.outros;
     var rumo = rumoDe(p);
-    /* TV: modelo 3D nos primeiros aviões (48; ultra-leve 24), os
-       demais seguem como marcador — cockpit funciona em qualquer um. */
-    var tetoModelos = perfilBaixoTV ? 24 : (EH_TV ? 48 : Infinity);
+    /* TV: nenhum modelo glb (cada um é download + GPU competindo
+       com os tiles); avião é marcador e o cockpit continua
+       funcionando em qualquer um. Fora da TV, modelo como antes. */
+    var tetoModelos = EH_TV ? 0 : Infinity;
     var comModelo = cat === "avioes" && modelosAviao < tetoModelos;
     if (comModelo) modelosAviao++;
     var ent = viewer.entities.add({
@@ -2213,8 +2302,8 @@
         undefined,
       billboard: {
         image: icone(visual[0], corDoPonto(p, cat)),
-        width: cat === "cidades" ? 26 : 30,
-        height: cat === "cidades" ? 26 : 30,
+        width: EH_TV ? 26 : (cat === "cidades" ? 26 : 30),
+        height: EH_TV ? 26 : (cat === "cidades" ? 26 : 30),
         verticalOrigin: Cesium.VerticalOrigin.CENTER,
         rotation: (cat === "avioes" && isFinite(rumo)) ?
           -rumo * Math.PI / 180 : 0,
@@ -2222,7 +2311,7 @@
         scaleByDistance: new Cesium.NearFarScalar(2e5, 1.15, 2.2e7, 0.55),
         disableDepthTestDistance: cat === "satelites" ? 0 : 4000000
       },
-      label: (cat === "cidades" || (cat === "avioes" && !EH_TV)) ? {
+      label: (!EH_TV && (cat === "cidades" || cat === "avioes")) ? {
         text: String(p.name || "").slice(0, 26),
         font: "600 12px system-ui",
         fillColor: Cesium.Color.WHITE,
@@ -2239,6 +2328,7 @@
   }
 
   function atualizarTrilha(reg, p, cat) {
+    if (EH_TV) return; /* TV leve: sem polilinhas de trilha */
     if (cat !== "avioes" && cat !== "portos" && cat !== "satelites") return;
     var ultimo = reg.historico[reg.historico.length - 1];
     if (!ultimo || Math.abs(ultimo[0] - p.lat) > 0.01 ||
@@ -2295,7 +2385,10 @@
     ["Reykjavík", 64.15, -21.94, 0], ["Helsinque", 60.17, 24.94, 0]
   ];
   function cidadesComoPontos() {
-    return CIDADES_3D.map(function (c) {
+    /* TV: só capitais/principais (marcadas com 1); fora, todas. */
+    return CIDADES_3D.filter(function (c) {
+      return !EH_TV || c[3] === 1;
+    }).map(function (c) {
       return { name: c[0], lat: c[1], lng: c[2], layer: "cidades",
         kind: "Cidade",
         description: "Capital/cidade famosa. Aproxime o globo 3D até a " +
@@ -2328,6 +2421,26 @@
       return p && isFinite(p.lat) && isFinite(p.lng) &&
         visivelNaCamada(p, flags, natural);
     });
+    if (EH_TV && todos.length > LIMITES.total) {
+      /* Pré-corte numa passada só (câmeras Brasil/Reino Unido
+         primeiro): a TV não ordena milhares de pontos a cada sync
+         pra no fim mostrar poucos. */
+      var contaPre = {}, pre = [];
+      function tentarPre(p) {
+        if (p._mxPre) return;
+        var cat = categoriaDe(p, natural);
+        contaPre[cat] = (contaPre[cat] || 0) + 1;
+        if (contaPre[cat] > (LIMITES[cat] || LIMITES.outros)) return;
+        p._mxPre = 1; pre.push(p);
+      }
+      todos.forEach(function (p) {
+        if (categoriaDe(p, natural) === "cameras" &&
+            (p.pais === "Brasil" || p.pais === "Reino Unido")) tentarPre(p);
+      });
+      todos.forEach(tentarPre);
+      pre.forEach(function (p) { delete p._mxPre; });
+      todos = pre;
+    }
     /* Prioridade: aviões/navios/satélites/câmeras/natureza primeiro. */
     var ordem = { avioes: 0, portos: 1, satelites: 2, cameras: 3,
                   natureza: 4, outros: 5 };
