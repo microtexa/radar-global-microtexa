@@ -1100,6 +1100,158 @@
   } catch (e) {}
 })();
 
+/* Cesium ion — token do André guardado SÓ neste aparelho.
+   O cartão seguro deu erro no celular dele, então o campo fica aqui
+   dentro, no painel Monitor mundial, abaixo do "Atualizar agora".
+   O token vai apenas pro localStorage deste aparelho/navegador:
+   nunca entra neste arquivo, no repo nem em código publicado.
+   Com token salvo, o motor 3D (abaixo) liga terreno mundial +
+   prédios OSM 3D do ion; sem token ou com erro, segue a foto de
+   satélite Esri atual, sem quebrar nada. */
+(function () {
+  "use strict";
+  try {
+    if (window.__mxCesiumTokenUI) return;
+    window.__mxCesiumTokenUI = true;
+    var CHAVE = "mxCesiumIonToken";
+    function tokenSalvo() {
+      try { return (localStorage.getItem(CHAVE) || "").trim(); }
+      catch (e) { return ""; }
+    }
+    window.__mxTokenCesium = tokenSalvo;
+    var BTN = "flex:1 1 0;min-width:0;padding:10px 6px;" +
+      "background:rgba(6,24,32,.92);color:#7CFFB2;" +
+      "border:1px solid rgba(124,255,178,.6);border-radius:999px;" +
+      "font:700 14px system-ui,sans-serif;cursor:pointer";
+    function aplicar(status) {
+      var token = tokenSalvo();
+      if (!token) return;
+      try {
+        if (typeof window.__mxAplicarIon === "function") {
+          status.textContent = "Ligando terreno + prédios 3D…";
+          window.__mxAplicarIon(token).then(function (ok) {
+            status.textContent = ok
+              ? "Cesium ion ligado: terreno + prédios 3D ✓"
+              : "Token guardado, mas o ion não respondeu — segue o mapa atual";
+          }).catch(function () {
+            status.textContent = "Token guardado, mas o ion não respondeu — segue o mapa atual";
+          });
+        } else {
+          status.textContent = "Token guardado neste aparelho ✓ (vale ao abrir o globo)";
+        }
+      } catch (e) {
+        status.textContent = "Token guardado neste aparelho ✓";
+      }
+    }
+    function injetar() {
+      try {
+        if (document.getElementById("mxCesiumTokenBox")) return;
+        var btnAtualizar = document.getElementById("mxBtnAtualizarPainel");
+        if (!btnAtualizar || !btnAtualizar.parentNode) return;
+        var box = document.createElement("div");
+        box.id = "mxCesiumTokenBox";
+        box.style.cssText = "margin:16px 0 4px;padding:12px;" +
+          "border:1px solid rgba(124,255,178,.35);border-radius:16px;" +
+          "background:rgba(4,16,24,.55)";
+        var titulo = document.createElement("p");
+        titulo.textContent = "🌍 Cesium ion — terreno + prédios 3D";
+        titulo.style.cssText = "margin:0 0 4px;color:#dff7e8;" +
+          "font:700 15px system-ui,sans-serif";
+        var ajuda = document.createElement("p");
+        ajuda.textContent = "Cole seu token do Cesium ion. Ele fica guardado " +
+          "só neste aparelho, nunca vai pro GitHub.";
+        ajuda.style.cssText = "margin:0 0 10px;color:#9fc7b2;" +
+          "font:400 13px system-ui,sans-serif";
+        var campo = document.createElement("input");
+        campo.id = "mxCesiumTokenCampo";
+        campo.type = "password";
+        campo.placeholder = tokenSalvo() ? "Token já guardado neste aparelho" : "Cole o token aqui";
+        campo.autocomplete = "off";
+        campo.setAttribute("autocapitalize", "off");
+        campo.setAttribute("autocorrect", "off");
+        campo.spellcheck = false;
+        campo.style.cssText = "display:block;width:100%;box-sizing:border-box;" +
+          "padding:11px 12px;border-radius:12px;" +
+          "border:1px solid rgba(124,255,178,.45);" +
+          "background:rgba(2,10,16,.9);color:#eafff1;" +
+          "font:400 14px system-ui,sans-serif";
+        var fileira = document.createElement("div");
+        fileira.style.cssText = "display:flex;gap:8px;margin-top:10px";
+        var status = document.createElement("p");
+        status.id = "mxCesiumTokenStatus";
+        status.style.cssText = "margin:8px 0 0;color:#7CFFB2;" +
+          "font:600 13px system-ui,sans-serif;text-align:center";
+        status.textContent = tokenSalvo()
+          ? "Token guardado neste aparelho ✓" : "Sem token: mapa de satélite atual";
+        function botao(rotulo, acao) {
+          var b = document.createElement("button");
+          b.type = "button"; b.textContent = rotulo;
+          b.style.cssText = BTN;
+          b.onclick = function () { try { acao(b); } catch (e) {} };
+          fileira.appendChild(b);
+          return b;
+        }
+        botao("Salvar", function () {
+          var token = (campo.value || "").trim();
+          if (!token) { status.textContent = "Cole o token primeiro"; return; }
+          try { localStorage.setItem(CHAVE, token); }
+          catch (e) { status.textContent = "Não consegui guardar neste aparelho"; return; }
+          campo.value = "";
+          campo.placeholder = "Token já guardado neste aparelho";
+          aplicar(status);
+        });
+        botao("Testar", function (b) {
+          var token = (campo.value || "").trim() || tokenSalvo();
+          if (!token) { status.textContent = "Cole ou salve o token primeiro"; return; }
+          b.disabled = true;
+          status.textContent = "Testando no Cesium ion…";
+          var feito = false;
+          var prazo = setTimeout(function () { fim(false); }, 10000);
+          function fim(ok, codigo) {
+            if (feito) return; feito = true; clearTimeout(prazo);
+            b.disabled = false;
+            status.textContent = ok
+              ? "Token funcionando ✓"
+              : "Token não aceitou" + (codigo ? " (" + codigo + ")" : "") +
+                " — confira e cole de novo";
+            if (ok && tokenSalvo() === token) aplicar(status);
+          }
+          try {
+            fetch("https://api.cesium.com/v1/assets/96188/endpoint", {
+              headers: { "Authorization": "Bearer " + token },
+              cache: "no-store"
+            }).then(function (r) { fim(r.ok, r.status); })
+              .catch(function () { fim(false); });
+          } catch (e) { fim(false); }
+        });
+        botao("Remover", function () {
+          try { localStorage.removeItem(CHAVE); } catch (e) {}
+          campo.value = "";
+          campo.placeholder = "Cole o token aqui";
+          try {
+            if (typeof window.__mxRemoverIon === "function") window.__mxRemoverIon();
+          } catch (e) {}
+          status.textContent = "Token removido deste aparelho";
+        });
+        box.appendChild(titulo);
+        box.appendChild(ajuda);
+        box.appendChild(campo);
+        box.appendChild(fileira);
+        box.appendChild(status);
+        /* Abaixo do botão Atualizar agora (e do selo dele, se houver). */
+        var ancora = document.getElementById("mxAtualizarStatus") || btnAtualizar;
+        ancora.parentNode.insertBefore(box, ancora.nextSibling);
+      } catch (e) {}
+    }
+    injetar();
+    try {
+      new MutationObserver(injetar).observe(document.body,
+        { childList: true, subtree: true });
+    } catch (e) {}
+    setInterval(injetar, 1000);
+  } catch (e) {}
+})();
+
 /* ===== Motor 3D realista estilo God's Eye View (MIT, Bilawal Sidhu,
    github.com/uhrichsam4/gods-eye-view) — pedido do André 2026-12-25:
    globo fotorrealista igual ao dele, radares melhores, mapa-mundo
@@ -1232,6 +1384,7 @@
 
   var CDN = "https://cesium.com/downloads/cesiumjs/releases/1.124/Build/Cesium/";
   var viewer = null, box = null, girando = true, pausaGiroAte = 0;
+  var prediosIon = null, ionLigado = false;
   var fonteImagery = "esri"; /* confirmado por teste de tile antes de abrir */
   var entidades = {};   /* id -> {ent, trilha, historico:[], ponto} */
   var icones = {};
@@ -1277,7 +1430,7 @@
       if (hud) hud.style.display = "none";
     });
     T(function () { canvasOriginal.style.visibility = ""; });
-    box = null; viewer = null;
+    box = null; viewer = null; prediosIon = null; ionLigado = false;
   }
   /* Nunca deixar o WebView navegar pra endereço interno quebrado
      (appassets.androidplatform.net/...) — era a página de erro da foto. */
@@ -1346,6 +1499,56 @@
       credit: "© OpenStreetMap contributors", maximumLevel: 19
     });
   }
+
+  /* Cesium ion com o token guardado SÓ no aparelho (campo no painel
+     Monitor). Terreno mundial (asset 1) + prédios OSM 3D (asset
+     96188). Qualquer erro: segue Esri/Ellipsoid, sem quebrar. */
+  function aplicarIon(token) {
+    return new Promise(function (resolve) {
+      try {
+        if (!token || typeof Cesium === "undefined" || !viewer) {
+          resolve(false); return;
+        }
+        Cesium.Ion.defaultAccessToken = token;
+        var terreno = Cesium.CesiumTerrainProvider.fromIonAssetId(1);
+        var predios = prediosIon
+          ? Promise.resolve(prediosIon)
+          : Cesium.Cesium3DTileset.fromIonAssetId(96188);
+        Promise.all([terreno, predios]).then(function (r) {
+          try {
+            if (!viewer) { resolve(false); return; }
+            viewer.terrainProvider = r[0];
+            if (!prediosIon) {
+              prediosIon = r[1];
+              try { prediosIon.maximumScreenSpaceError = 24; } catch (e) {}
+              viewer.scene.primitives.add(prediosIon);
+            }
+            ionLigado = true;
+            window.__mxCesiumIon = "ligado";
+            resolve(true);
+          } catch (e) { resolve(false); }
+        }).catch(function () {
+          window.__mxCesiumIon = "erro";
+          resolve(false);
+        });
+      } catch (e) { resolve(false); }
+    });
+  }
+  function removerIon() {
+    try {
+      if (viewer) {
+        viewer.terrainProvider = new Cesium.EllipsoidTerrainProvider();
+        if (prediosIon) {
+          viewer.scene.primitives.remove(prediosIon);
+          prediosIon = null;
+        }
+      }
+      ionLigado = false;
+      window.__mxCesiumIon = "removido";
+    } catch (e) {}
+  }
+  window.__mxAplicarIon = aplicarIon;
+  window.__mxRemoverIon = removerIon;
 
   function iniciar() {
     if (typeof Cesium === "undefined") return false;
@@ -1445,6 +1648,16 @@
     });
     canvasOriginal.style.visibility = "hidden";
     window.__mxCesium = "ativo";
+    /* Token salvo no aparelho? Liga terreno + prédios 3D do ion.
+       Sem token ou com erro, fica a foto de satélite Esri atual. */
+    T(function () {
+      var token = "";
+      try {
+        token = (typeof window.__mxTokenCesium === "function"
+          ? window.__mxTokenCesium() : "") || "";
+      } catch (e) {}
+      if (token) aplicarIon(token);
+    });
     ligarControles();
     ligarClique();
     sincronizar(true);
