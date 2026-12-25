@@ -461,7 +461,8 @@
         if (!bar) return;
         var wrapBox = document.createElement("span");
         wrapBox.setAttribute("data-gev-bar", "1");
-        wrapBox.style.cssText = "display:inline-flex;gap:6px;flex-wrap:wrap;align-items:center";
+        wrapBox.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;align-items:stretch;width:100%;flex:1 1 100%;order:99;box-sizing:border-box;margin-top:8px";
+        if (bar.style) { bar.style.flexWrap = "wrap"; }
         var sel = document.createElement("select");
         sel.setAttribute("aria-label", "Sensor do globo");
         [["normal", "👁️ Sensor: Normal"], ["nvg", "🟢 NVG noturno"],
@@ -531,6 +532,7 @@
           };
           rec.start();
         };
+        [sel,bHud,bDet,bShare,bReset,bVoice].forEach(function(el){ el.style.cssText="flex:1 1 30%;min-width:0;max-width:100%;box-sizing:border-box;font-size:13px;padding:8px 6px;white-space:normal;overflow:hidden;text-overflow:ellipsis"; });
         wrapBox.appendChild(sel); wrapBox.appendChild(bHud); wrapBox.appendChild(bDet);
         wrapBox.appendChild(bShare); wrapBox.appendChild(bReset); wrapBox.appendChild(bVoice);
         bar.appendChild(wrapBox);
@@ -1207,8 +1209,9 @@
   if (!stage || !canvasOriginal || window.__mxCesium) return;
   window.__mxCesium = "carregando";
 
-  var CDN = "https://cdn.jsdelivr.net/npm/cesium@1.124.0/Build/Cesium/";
+  var CDN = "https://cesium.com/downloads/cesiumjs/releases/1.124/Build/Cesium/";
   var viewer = null, box = null, girando = true, pausaGiroAte = 0;
+  var fonteImagery = "esri"; /* confirmado por teste de tile antes de abrir */
   var entidades = {};   /* id -> {ent, trilha, historico:[], ponto} */
   var icones = {};
   var ultimoSync = 0, assinaturaFlags = "";
@@ -1240,15 +1243,48 @@
   }
 
   function falhar(motivo) {
-    /* Fallback honesto: globo canvas original volta/continua. */
+    /* Fallback honesto: remove overlay Cesium e controles do sensor,
+       globo canvas original volta/continua. Nunca página de erro. */
     window.__mxCesium = "fallback:" + motivo;
+    T(function () { if (viewer && viewer.destroy) viewer.destroy(); });
     T(function () { if (box) box.remove(); });
+    T(function () {
+      document.querySelectorAll("[data-gev-bar]").forEach(function (el) {
+        el.style.display = "none";
+      });
+      var hud = document.querySelector("[aria-label='HUD tático']");
+      if (hud) hud.style.display = "none";
+    });
     T(function () { canvasOriginal.style.visibility = ""; });
     box = null; viewer = null;
   }
+  /* Nunca deixar o WebView navegar pra endereço interno quebrado
+     (appassets.androidplatform.net/...) — era a página de erro da foto. */
+  T(function () {
+    document.addEventListener("click", function (ev) {
+      var a = ev.target && ev.target.closest ? ev.target.closest("a[href]") : null;
+      if (a && /appassets\.androidplatform\.net/.test(a.href || "")) {
+        ev.preventDefault(); ev.stopPropagation();
+      }
+    }, true);
+  });
 
+  function testarTile(url, cb) {
+    var feito = false;
+    var fim = function (ok) { if (!feito) { feito = true; cb(ok); } };
+    try {
+      var img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = function () { fim(img.naturalWidth > 0); };
+      img.onerror = function () { fim(false); };
+      setTimeout(function () { fim(false); }, 8000);
+      img.src = url + (url.indexOf("?") < 0 ? "?" : "&") + "mx=" + Date.now();
+    } catch (e) { fim(false); }
+  }
   function carregarCesium() {
-    T(function () { window.CESIUM_BASE_URL = CDN; });
+    /* Base absoluta ANTES do Cesium.js: Workers/Assets/Widgets resolvem
+       no CDN, nunca relativos a appassets.androidplatform.net (app). */
+    window.CESIUM_BASE_URL = CDN;
     var css = document.createElement("link");
     css.rel = "stylesheet"; css.href = CDN + "Widgets/widgets.css";
     document.head.appendChild(css);
@@ -1257,10 +1293,20 @@
     s.async = true;
     var prazo = setTimeout(function () {
       if (!viewer) falhar("cdn-lento");
-    }, 25000);
+    }, 15000);
     s.onload = function () {
       clearTimeout(prazo);
-      T(iniciar) || falhar("iniciar");
+      /* Só abre o 3D se a foto de satélite carregar DE VERDADE neste
+         aparelho (teste de tile com CORS). Esri -> OSM -> fallback
+         pro globo canvas original, nunca globo preto. */
+      testarTile("https://server.arcgisonline.com/ArcGIS/rest/services/" +
+          "World_Imagery/MapServer/tile/2/1/1", function (okEsri) {
+        if (okEsri) { fonteImagery = "esri"; T(iniciar) || falhar("iniciar"); return; }
+        testarTile("https://tile.openstreetmap.org/2/1/1.png", function (okOsm) {
+          if (okOsm) { fonteImagery = "osm"; T(iniciar) || falhar("iniciar"); }
+          else falhar("imagery");
+        });
+      });
     };
     s.onerror = function () { clearTimeout(prazo); falhar("cdn"); };
     document.head.appendChild(s);
@@ -1282,6 +1328,10 @@
 
   function iniciar() {
     if (typeof Cesium === "undefined") return false;
+    try { return iniciarInterno(); }
+    catch (e) { falhar("iniciar:" + (e && e.message || e)); return false; }
+  }
+  function iniciarInterno() {
     box = document.createElement("div");
     box.id = "mxCesium";
     box.setAttribute("aria-label", "Globo 3D fotorrealista");
@@ -1293,14 +1343,16 @@
       geocoder: false, homeButton: false, sceneModePicker: false,
       navigationHelpButton: false, fullscreenButton: false,
       infoBox: false, selectionIndicator: false,
-      baseLayer: new Cesium.ImageryLayer(provedorEsri("World_Imagery",
-        "Esri, Maxar, Earthstar Geographics")),
+      baseLayer: new Cesium.ImageryLayer(fonteImagery === "osm"
+        ? provedorOsm()
+        : provedorEsri("World_Imagery", "Esri, Maxar, Earthstar Geographics")),
       terrainProvider: new Cesium.EllipsoidTerrainProvider(),
       requestRenderMode: false,
       contextOptions: { webgl: { alpha: false, antialias: true } }
     });
     /* Nomes de cidades/países por cima da foto de satélite. */
     T(function () {
+      if (fonteImagery === "osm") return;
       var nomes = viewer.imageryLayers.addImageryProvider(
         provedorEsri("Reference/World_Boundaries_and_Places", "Esri"));
       nomes.alpha = 0.92;
@@ -1322,10 +1374,15 @@
 
     var cena = viewer.scene, globo = cena.globe;
     cena.skyAtmosphere.show = true;
-    cena.fog.enabled = true;
-    globo.enableLighting = true;           /* dia/noite real pelo Sol */
-    globo.dynamicAtmosphereLighting = true;
-    globo.showGroundAtmosphere = true;
+    cena.fog.enabled = false;
+    /* Sem iluminação dia/noite: ela deixava o globo PRETO no aparelho.
+       Foto de satélite sempre visível, igual ao God's Eye de dia. */
+    globo.enableLighting = false;
+    globo.dynamicAtmosphereLighting = false;
+    globo.showGroundAtmosphere = false;
+    T(function () {
+      globo.baseColor = Cesium.Color.fromCssColorString("#0b3d66");
+    });
     globo.maximumScreenSpaceError = 2;     /* qualidade x celular */
     viewer.resolutionScale = Math.min(window.devicePixelRatio || 1, 1.5);
     T(function () { cena.postProcessStages.fxaa.enabled = true; });
@@ -1333,7 +1390,10 @@
     T(function () {
       var cred = box.querySelector(".cesium-widget-credits");
       if (cred) cred.style.cssText =
-        "position:absolute;right:6px;bottom:2px;font-size:9px;opacity:.75";
+        "position:absolute;right:4px;bottom:2px;font-size:8px;opacity:.55;" +
+        "pointer-events:none;max-width:55%";
+      box.querySelectorAll(".cesium-credit-logoContainer img").forEach(
+        function (img) { img.style.height = "11px"; img.style.width = "auto"; });
     });
 
     /* Vista inicial: Brasil/Atlântico, igual à abertura do Radar. */
@@ -1346,6 +1406,22 @@
     ctrl.maximumZoomDistance = 60000000;
     ctrl.enableTilt = true;
 
+    T(function () {
+      viewer.scene.canvas.addEventListener("webglcontextlost", function (ev) {
+        ev.preventDefault(); falhar("webgl-perdido");
+      });
+    });
+    T(function () {
+      var tilesOk = 0;
+      viewer.imageryLayers.get(0).imageryProvider.errorEvent
+        .addEventListener(function () { tilesOk = -999; });
+      globo.tileLoadProgressEvent.addEventListener(function (restam) {
+        if (restam === 0) tilesOk = 1;
+      });
+      setTimeout(function () {
+        if (viewer && tilesOk < 0) falhar("imagery-tiles");
+      }, 12000);
+    });
     canvasOriginal.style.visibility = "hidden";
     window.__mxCesium = "ativo";
     ligarControles();
