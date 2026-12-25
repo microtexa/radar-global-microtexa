@@ -1878,8 +1878,8 @@
          Longe, o billboard continua; perto, o modelo aparece. */
       model: cat === "avioes" ? {
         uri: "https://raw.githubusercontent.com/uhrichsam4/gods-eye-view/main/public/models/airplane.glb",
-        scale: 1, minimumPixelSize: 42, maximumScale: 400,
-        distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 2500000)
+        scale: 1, minimumPixelSize: 56, maximumScale: 600,
+        distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 12000000)
       } : undefined,
       orientation: (cat === "avioes" && isFinite(rumo)) ?
         Cesium.Transforms.headingPitchRollQuaternion(posicao(p),
@@ -2595,4 +2595,212 @@
       .observe(content, { childList: true, subtree: false });
   }
   setInterval(function () { painelCamera(); painelPais(); }, 2000);
+})();
+
+/* ===== Acabamento final (God's Eye View, MIT © Bilawal Sidhu —
+   ideias reimplementadas, nenhum código copiado): indicador de
+   estilo ativo + botões de topo (limpar camadas, compartilhar,
+   reset) + estilos de visão dentro do cockpit. Módulo isolado:
+   se falhar, o Radar segue como estava. Um timer só (1s), um
+   observer só, tudo com teto e limpeza. ===== */
+(function () {
+  "use strict";
+  if (typeof document === "undefined" || window.__mxFinal) return;
+  window.__mxFinal = true;
+  function T(fn) { try { return fn(); } catch (e) { return undefined; } }
+  var ESTILOS = [
+    ["normal", "NORMAL", ""],
+    ["nvg", "NVG", "grayscale(1) sepia(1) hue-rotate(65deg) saturate(3.2) brightness(1.05) contrast(1.1)"],
+    ["flir", "FLIR", "grayscale(1) invert(1) sepia(1) hue-rotate(-35deg) saturate(3.4) contrast(1.15)"],
+    ["crt", "CRT", "contrast(1.22) saturate(1.35) brightness(1.04)"],
+    ["noir", "NOIR", "grayscale(1) contrast(1.18) brightness(1.02)"]
+  ];
+  function estiloAtual() {
+    var s = T(function () { return localStorage.getItem("gevSensor"); }) || "normal";
+    for (var i = 0; i < ESTILOS.length; i++) if (ESTILOS[i][0] === s) return ESTILOS[i];
+    return ESTILOS[0];
+  }
+  function aplicarEstilo(e) {
+    T(function () { localStorage.setItem("gevSensor", e[0]); });
+    ["space", "mxCesium"].forEach(function (id) {
+      T(function () {
+        var el = document.getElementById(id);
+        if (el) el.style.filter = e[2];
+      });
+    });
+    T(function () {
+      var ind = document.getElementById("mxEstiloAtivo");
+      if (ind) ind.textContent = "ESTILO · " + e[1];
+      var btn = document.getElementById("mxCockpitVisao");
+      if (btn) btn.textContent = "👁️ " + e[1] + " ›";
+    });
+  }
+  function proximoEstilo() {
+    var atual = estiloAtual(), i = ESTILOS.indexOf(atual);
+    aplicarEstilo(ESTILOS[(i + 1) % ESTILOS.length]);
+  }
+  function limparCamadas(btn) {
+    T(function () {
+      if (window.mxFlags) Object.keys(window.mxFlags).forEach(function (k) {
+        window.mxFlags[k] = false;
+      });
+      if (typeof rebuild19 === "function") rebuild19();
+      if (typeof legend19 === "function") legend19();
+      if (btn) { btn.textContent = "🧹✓"; setTimeout(function () {
+        btn.textContent = "🧹"; }, 1500); }
+    });
+  }
+  function compartilhar(btn) {
+    T(function () {
+      var u = new URL(location.href);
+      if (isFinite(window.lat)) u.searchParams.set("lat", (+window.lat).toFixed(2));
+      if (isFinite(window.lon)) u.searchParams.set("lon", (+window.lon).toFixed(2));
+      u.searchParams.set("sensor", estiloAtual()[0]);
+      var url = u.toString();
+      if (navigator.share) { navigator.share({ title: "Radar Global Microtexa", url: url }); return; }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(function () {
+          if (btn) { btn.textContent = "🔗✓"; setTimeout(function () {
+            btn.textContent = "🔗"; }, 1500); }
+        });
+      }
+    });
+  }
+  function resetGlobo() {
+    T(function () {
+      var home = document.getElementById("home");
+      if (home) home.click();
+    });
+  }
+  function montarTopo() {
+    var stage = document.getElementById("stage");
+    if (!stage || document.getElementById("mxTopoAcoes")) return;
+    var bar = document.createElement("nav");
+    bar.id = "mxTopoAcoes";
+    bar.setAttribute("aria-label", "Ações do globo");
+    bar.style.cssText = "position:absolute;top:8px;left:50%;transform:translateX(-50%);" +
+      "z-index:7;display:flex;gap:6px;align-items:center;max-width:96vw;box-sizing:border-box";
+    function botao(id, texto, titulo, fn) {
+      var b = document.createElement("button");
+      b.id = id; b.type = "button"; b.textContent = texto; b.title = titulo;
+      b.setAttribute("aria-label", titulo);
+      b.style.cssText = "background:rgba(6,21,42,.78);color:#abfff3;" +
+        "border:1px solid #274159;border-radius:9px;padding:7px 10px;" +
+        "font:600 13px ui-monospace,monospace;cursor:pointer;min-width:0";
+      b.onclick = function () { fn(b); };
+      bar.appendChild(b);
+      return b;
+    }
+    botao("mxLimparCamadas", "🧹", "Limpar camadas", limparCamadas);
+    botao("mxCompartilhar", "🔗", "Compartilhar link desta vista", compartilhar);
+    botao("mxResetGlobo", "🌍", "Reset globo", resetGlobo);
+    var ind = document.createElement("span");
+    ind.id = "mxEstiloAtivo";
+    ind.style.cssText = "background:rgba(6,21,42,.78);color:#abfff3;" +
+      "border:1px solid #274159;border-radius:9px;padding:7px 10px;" +
+      "font:600 11px ui-monospace,monospace;white-space:nowrap";
+    ind.textContent = "ESTILO · " + estiloAtual()[1];
+    ind.title = "Estilo ativo — toque pra trocar";
+    ind.style.cursor = "pointer";
+    ind.onclick = proximoEstilo;
+    bar.appendChild(ind);
+    stage.appendChild(bar);
+  }
+  function montarVisaoCockpit() {
+    var hud = document.getElementById("cockpit-hud");
+    if (!hud || document.getElementById("mxCockpitVisao")) return;
+    var b = document.createElement("button");
+    b.id = "mxCockpitVisao"; b.type = "button";
+    b.textContent = "👁️ " + estiloAtual()[1] + " ›";
+    b.title = "Estilo de visão do cockpit: Normal, NVG, FLIR, CRT, Noir";
+    b.style.cssText = "position:absolute;right:10px;bottom:64px;z-index:7;" +
+      "pointer-events:auto;background:rgba(2,18,10,.75);color:#7dffb0;" +
+      "border:1px solid rgba(125,255,176,.7);border-radius:9px;" +
+      "padding:9px 12px;font:600 13px ui-monospace,monospace;cursor:pointer";
+    b.onclick = proximoEstilo;
+    hud.appendChild(b);
+  }
+  function vigiar() { T(montarTopo); T(montarVisaoCockpit); }
+  vigiar();
+  setInterval(vigiar, 1000);
+  T(function () {
+    new MutationObserver(vigiar).observe(document.body || document.documentElement,
+      { childList: true, subtree: false });
+  });
+  window.__mxFinalEstilo = proximoEstilo;
+})();
+
+/* ===== Força câmeras + cockpit (correção aparelho real) =====
+   Câmeras: seleção antiga salva desligava a camada; força ligada
+   uma vez por versão e reafirma no primeiro minuto (a seleção
+   salva pode ser aplicada depois do contexto carregar).
+   Cockpit: botão com âncoras múltiplas no painel do avião. */
+(function () {
+  "use strict";
+  if (typeof document === "undefined" || window.__mxForca) return;
+  window.__mxForca = true;
+  function T(fn) { try { return fn(); } catch (e) { return undefined; } }
+  var inicio = Date.now();
+  function forcarCamadas() {
+    T(function () {
+      var jaForcou = localStorage.getItem("mxForcaCamV1") === "1";
+      var dentroDoMinuto = Date.now() - inicio < 60000;
+      if (jaForcou && !dentroDoMinuto) return;
+      if (!window.mxFlags) window.mxFlags = {};
+      var mudou = false;
+      ["cameras", "avioes"].forEach(function (k) {
+        if (!window.mxFlags[k]) { window.mxFlags[k] = true; mudou = true; }
+      });
+      if (mudou) {
+        if (typeof rebuild19 === "function") rebuild19();
+        if (typeof legend19 === "function") legend19();
+      }
+      if (!jaForcou) localStorage.setItem("mxForcaCamV1", "1");
+    });
+  }
+  function ehAviaoSolto(p) {
+    return !!(p && isFinite(p.lat) && isFinite(p.lng) &&
+      (p.layer === "avioes" ||
+       /avi[ãa]o|voo militar|flight/i.test((p.kind || "") + " " + (p.name || ""))));
+  }
+  function injetarCockpit() {
+    T(function () {
+      var p = (typeof point !== "undefined") ? point : window.point;
+      if (!ehAviaoSolto(p)) return;
+      if (document.querySelector("[data-cockpit-live],[data-mx-cockpit-forca]")) return;
+      var content = document.getElementById("content") ||
+        document.getElementById("area");
+      if (!content) return;
+      var ancora = content.querySelector("h3") ||
+        content.querySelector("button") || content;
+      var box = document.createElement("div");
+      box.setAttribute("data-mx-cockpit-forca", "1");
+      box.style.cssText = "display:flex;flex-direction:column;gap:6px;width:100%;" +
+        "max-width:100%;box-sizing:border-box;margin-top:8px";
+      var b = document.createElement("button");
+      b.type = "button";
+      b.textContent = "🛩️ Cockpit ao vivo — voar junto";
+      b.style.cssText = "width:100%;max-width:100%;min-width:0;box-sizing:border-box;" +
+        "font-size:14px;padding:11px 8px;white-space:normal;overflow-wrap:anywhere";
+      var status = document.createElement("div");
+      status.style.cssText = "font-size:12px;opacity:.9;overflow-wrap:anywhere";
+      b.onclick = function () {
+        if (typeof window.__mxEntrarCockpit === "function") {
+          window.__mxEntrarCockpit(p, status);
+        } else {
+          status.textContent = "🛩️ Cockpit carregando o globo 3D, tenta de novo em segundos.";
+        }
+      };
+      box.appendChild(b); box.appendChild(status);
+      if (ancora === content) content.appendChild(box);
+      else content.appendChild(box);
+    });
+  }
+  function vigiar() { forcarCamadas(); injetarCockpit(); }
+  vigiar();
+  setInterval(vigiar, 1000);
+  T(function () {
+    new MutationObserver(vigiar).observe(document.body || document.documentElement,
+      { childList: true, subtree: true });
+  });
 })();
