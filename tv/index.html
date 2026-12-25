@@ -1171,83 +1171,16 @@ function readButton(el,text,caption){
 }
 function voiceLinks(d){area.querySelectorAll('#results .tile').forEach((el,i)=>readButton(el,d[i][0],'▶ Ouvir manchete'))}
 function news(){
- const c=chosen,v=version,key='mx-local-news-2-'+c.iso2,br=c.iso2==='BR'
- const live=()=>v===version&&chosen===c&&tab===4
- const aliases={US:['Estados Unidos','EUA'],GB:['Reino Unido','Grã-Bretanha'],AE:['Emirados Árabes Unidos','Emirados Árabes'],CZ:['Tchéquia','República Tcheca'],NL:['Países Baixos','Holanda'],CN:['China'],KR:['Coreia do Sul'],RU:['Rússia'],JP:['Japão'],BR:['Brasil']}[c.iso2]||[]
- const names=[...new Set([c.name,...aliases])],needle=names.map(x=>' '+normText(x).replace(/[^a-z0-9]+/g,' ').trim()+' ')
- const query=names.map(x=>'"'+x+'"').join(' OR '),rss='https://news.google.com/rss/search?q='+encodeURIComponent(query)+'&hl=pt-BR&gl=BR&ceid=BR:pt-419'
- const checks=t=>{let clean=' '+normText(t).replace(/[^a-z0-9]+/g,' ').trim()+' '
- if(c.iso2==='PT'&&/rafael portugal|man[oó]el portugal/i.test(t))return false
- if(c.iso2==='IN'&&/indiana jones/i.test(t))return false
- if(c.iso2==='GN'&&/guin[eé][ -](bissau|equatorial)|papua/i.test(t))return false
- if(c.iso2==='NE'&&/nig[eé]ria/i.test(t))return false
- if(c.iso2==='DM'&&/rep[uú]blica dominicana/i.test(t))return false
- if(c.iso2==='GE'&&/atlanta|estado da ge[oó]rgia/i.test(t))return false
- return needle.some(x=>clean.includes(x))}
- area.innerHTML='<div class=row><strong>'+esc(c.flag)+' Notícias • '+esc(c.name)+'</strong><button id=reloadNews>Atualizar</button></div><p role=status id=newsState></p><div id=countryStories></div><div id=archive></div>'
- $('reloadNews').onclick=()=>select(4)
- const state=$('newsState'),list=$('countryStories')
- let cached
- try{cached=JSON.parse(localStorage.getItem(key))}catch{}
- function show(items){
- list.replaceChildren()
- for(let a of items){
- const el=document.createElement('article');el.className='tile'
- el.innerHTML='<small>'+esc(a.src)+' · '+esc(dt(a.time))+'</small><h3>'+esc(a.title)+'</h3>'
- readButton(el,a.title+'. '+a.body,a.body?'▶ Ouvir texto da fonte':'▶ Ouvir manchete')
- if(apkVoice){let open=document.createElement('button');open.className='primary wide';open.style.marginTop='8px';open.textContent='Abrir para ouvir matéria';open.onclick=()=>{endNarration();player?.pause();prompt('MX_ARTICLE',a.url)};el.append(open)}
- if(a.body){let d=document.createElement('details');d.innerHTML='<summary>Ler texto</summary><p style="white-space:pre-line">'+esc(a.body)+'</p>';el.append(d)}
- el.insertAdjacentHTML('beforeend','<p>'+link(a.url,'Abrir matéria original')+'</p>');list.append(el)
- }
- }
- if(cached?.code===c.iso2&&cached.items?.length){show(cached.items);state.textContent='Salvas em '+dt(cached.time)+' • buscando atualização…'}else state.textContent='Buscando notícias sobre '+c.name+'…'
- if(br){
- function card(idx){
- let [title,meta,body,mp3,url,voice]=boletins[idx]
- let el=document.createElement('article');el.className='tile'
- el.innerHTML='<small>'+esc(meta)+'</small><h3>'+esc(title)+'</h3><p>Voz de repórter • '+voice+' · PT-BR</p><button class="wide primary">▶ Ouvir notícia</button><audio controls preload=none style="width:100%;margin:10px 0"></audio><details><summary>Ler o texto do boletim</summary><p>'+esc(body)+'</p>'+link(url,'Fonte dos fatos')+'</details>'
- let audio=el.querySelector('audio'),btn=el.querySelector('button')
- if(idx===0)btn.id='read'
- audio.src='data:audio/mpeg;base64,'+mp3
- btn.onclick=()=>{if(audio.paused){endNarration();audio.play().catch(()=>btn.textContent='Tente o controle de áudio abaixo')}else audio.pause()}
- audio.onplay=()=>{endNarration();if(player!==audio)player?.pause();player=audio;btn.textContent='Ⅱ Pausar narração'}
- audio.onpause=()=>btn.textContent=audio.ended?'▶ Ouvir novamente':'▶ Continuar narração'
- return el
- }
- $('archive').innerHTML='<p>Arquivo • Brasil</p>';$('archive').append(card(0))
- }
- const parse=(raw,agency)=>{
- const doc=new DOMParser().parseFromString(raw,'text/xml')
- return Array.from(doc.querySelectorAll('item')).map(item=>{
- let val=k=>item.querySelector(k)?.textContent?.trim()||'',src=agency===2?'Câmara dos Deputados • Brasil':agency?'Agência Brasil':val('source')||'Google Notícias'
- let title=val('title'),url=val('link'),time=Date.parse(val('pubDate')),body=''
- if(title.endsWith(' - '+src))title=title.slice(0,-src.length-3)
- if(agency){
- let tmp=document.createElement('template');tmp.innerHTML=item.getElementsByTagNameNS('*','encoded')[0]?.textContent||val('description');tmp.content.querySelectorAll('script,style,iframe,blockquote,figure').forEach(n=>n.remove())
- body=Array.from(tmp.content.querySelectorAll('p')).map(n=>n.textContent.trim()).filter(Boolean).join('\n\n')
- }
- return {title,src,url,time,body}
- }).filter(a=>safe(a.url)&&isFinite(a.time)&&(checks(a.title)||agency===2&&/câmara|deputados|congresso nacional|brasileir/i.test(a.title))).slice(0,20)
- }
- async function get(agency){
- const url=agency===2?'https://www.camara.leg.br/noticias/rss/ultimas-noticias/':agency?'https://agenciabrasil.ebc.com.br/feed/ultimasnoticias/feed.xml':rss
- const endpoint=apkVoice?(agency===2?'/camara':agency?'/ebc':'/country?q='+encodeURIComponent(query)):url
- try{
- let r=await fetch(endpoint,{signal:AbortSignal.timeout(12500),cache:'no-store'})
- if(!r.ok)throw Error()
- return parse(await r.text(),agency)
- }catch(e){
- if(agency||apkVoice||!live())return []
- const r=await fetch('https://api.rss2json.com/v1/api.json?rss_url='+encodeURIComponent(url),{signal:AbortSignal.timeout(12000)})
- return (await r.json()).items.map(x=>({title:x.title.split(' - ').slice(0,-1).join(' - ')||x.title,src:x.title.split(' - ').at(-1),url:x.link,time:Date.parse(x.pubDate.replace(' ','T')+'Z'),body:''})).filter(a=>safe(a.url)&&isFinite(a.time)&&checks(a.title))
- }}
- Promise.allSettled(br?[get(false),get(true),get(2)]:[get(false)]).then(results=>{
- if(!live())return
- const items=results.flatMap(r=>r.value||[]).sort((a,b)=>Number(!!b.body)-Number(!!a.body)||b.time-a.time).filter((a,i,l)=>l.findIndex(b=>b.title===a.title)===i).slice(0,20)
- if(!items.length){state.textContent=list.children.length?'Sem atualização. Salvas em '+dt(cached.time):'Sem manchetes confirmadas para '+c.name+' nesta consulta.';state.insertAdjacentHTML('beforeend',' '+link(rss.replace('/rss/search','/search'),'Consultar na fonte'));return}
- if(voiceButton&&list.contains(voiceButton))endNarration()
- show(items);state.textContent='Consulta às '+new Date().toLocaleTimeString('pt-BR')+' • em português'
- try{localStorage.setItem(key,JSON.stringify({time:Date.now(),code:c.iso2,items}))}catch{}
+ const c=chosen
+ window.mxTvNews({
+  country:c,
+  area,
+  book:BOOK,
+  esc,dt,link,num,normText,
+  readButton,
+  live:()=>chosen===c&&tab===4,
+  openIndices:()=>select(3),
+  setTimer:(fn,ms)=>{liveRefresh=setInterval(fn,ms)}
  })
 }
 $('listen').textContent='Notícias'
@@ -1455,7 +1388,7 @@ function traffic(){
  }
  $('traffic').onclick=road;$('cams').onclick=cams;$('gps').onclick=()=>{if(!navigator.geolocation)return;$('message').textContent='Localizando…';navigator.geolocation.getCurrentPosition(p=>{if(!$('holder'))return;x=p.coords.latitude;y=p.coords.longitude;z=14;if(map)cams();else road()},()=>{if($('message'))$('message').textContent='A localização não foi autorizada ou está indisponível.'},{timeout:12000})};road()
 }
-</script><script src="./remote.js"></script><style>#tabs:not(:empty),#shortcuts{display:flex!important;flex-wrap:wrap;gap:6px;justify-content:space-evenly;padding:8px 7px 12px}
+</script><script src="./news-tv.js"></script><script src="./remote.js"></script><style>#tabs:not(:empty),#shortcuts{display:flex!important;flex-wrap:wrap;gap:6px;justify-content:space-evenly;padding:8px 7px 12px}
 #tabs button.mx,#shortcuts button.mx,body button.mx{font-size:0!important;padding:0!important;flex:none!important;width:var(--sz,44px)!important;min-width:0!important;height:var(--sz,44px)!important;min-height:0!important;border-radius:28%!important;border:0!important;background:var(--art) center/cover no-repeat!important;box-shadow:0 3px 7px #0005,inset 0 1px 1px #fff5!important;transition:transform .15s}
 #tabs button.mx.on{box-shadow:0 0 0 2px #051023,0 0 0 4px #7fffd8!important}
 body button.mx:active{transform:scale(.92)}
