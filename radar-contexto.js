@@ -1335,8 +1335,8 @@
   function T(fn) { try { return fn(); } catch (e) { return undefined; } }
 
   /* --- ajudantes puros (testáveis fora do navegador) --- */
-  var LIMITES = { avioes: 250, portos: 200, satelites: 90, cameras: 180,
-                  natureza: 250, cidades: 60, outros: 250, total: 900, trilhas: 120 };
+  var LIMITES = { avioes: 250, portos: 200, satelites: 90, cameras: 600,
+                  natureza: 250, cidades: 60, outros: 250, total: 1300, trilhas: 120 };
   function num(txt, re) {
     var m = String(txt || "").match(re);
     return m ? parseFloat(String(m[1]).replace(/\./g, "").replace(",", ".")) : NaN;
@@ -1830,6 +1830,18 @@
     var rumo = rumoDe(p);
     var ent = viewer.entities.add({
       position: posicao(p),
+      /* Avião 3D em movimento (modelo CC BY 4.0 do God's Eye View,
+         "boeing 747" by zairiq-123, via repo MIT; nariz -X).
+         Longe, o billboard continua; perto, o modelo aparece. */
+      model: cat === "avioes" ? {
+        uri: "https://raw.githubusercontent.com/uhrichsam4/gods-eye-view/main/public/models/airplane.glb",
+        scale: 1, minimumPixelSize: 42, maximumScale: 400,
+        distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 2500000)
+      } : undefined,
+      orientation: (cat === "avioes" && isFinite(rumo)) ?
+        Cesium.Transforms.headingPitchRollQuaternion(posicao(p),
+          new Cesium.HeadingPitchRoll(Cesium.Math.toRadians(rumo - 90), 0, 0)) :
+        undefined,
       billboard: {
         image: icone(visual[0], corDoPonto(p, cat)),
         width: cat === "cidades" ? 26 : 30,
@@ -1979,6 +1991,9 @@
           var rumo = rumoDe(p);
           if (cat === "avioes" && isFinite(rumo) && reg.ent.billboard) {
             reg.ent.billboard.rotation = -rumo * Math.PI / 180;
+            reg.ent.orientation = Cesium.Transforms.headingPitchRollQuaternion(
+              posicao(p), new Cesium.HeadingPitchRoll(
+                Cesium.Math.toRadians(rumo - 90), 0, 0));
           }
         }
         atualizarTrilha(reg, p, cat);
@@ -2037,4 +2052,243 @@
   });
 
   carregarCesium();
+})();
+
+/* ===== Câmeras públicas por país (fontes do God's Eye View, MIT) =====
+   André não via câmeras: a camada nascia desligada e só havia TfL.
+   Agora: camada Câmeras ligada por padrão + fontes oficiais abertas
+   (só pública/oficial, nunca Insecam/Shodan/privada):
+   TfL Londres (Reino Unido), Grand Lyon (França), Transpordiamet
+   (Estônia), Transport for NSW (Austrália), WSDOT (EUA).
+   Austin/Caltrans/DriveBC/FL511 do God's Eye passam pelo servidor
+   deles, sem CORS aberto pro navegador — fora, declarado. */
+(function () {
+  "use strict";
+  function T(fn) { try { return fn(); } catch (e) { return undefined; } }
+  var FONTES = [
+    { id: "tfl", pais: "Reino Unido", cidade: "Londres", teto: 160,
+      url: "https://api.tfl.gov.uk/Place/Type/JamCam",
+      fonte: "Powered by TfL Open Data",
+      ler: function (rows) {
+        return (rows || []).map(function (c) {
+          var img = "";
+          (c.additionalProperties || []).forEach(function (p) {
+            if (p.key === "imageUrl") img = p.value;
+          });
+          return { id: c.id, nome: c.commonName, lat: c.lat, lng: c.lon, img: img };
+        });
+      } },
+    { id: "lyon", pais: "França", cidade: "Lyon", teto: 60,
+      url: "https://data.grandlyon.com/geoserver/metropole-de-lyon/ows?SERVICE=WFS&VERSION=2.0.0&request=GetFeature&typename=metropole-de-lyon:pvo_patrimoine_voirie.pvocameracriter&outputFormat=application/json&SRSNAME=EPSG:4326",
+      fonte: "Grand Lyon — data.grandlyon.com",
+      ler: geojson(function (p) {
+        return { nome: p.libellelong || p.nom, img: p.url };
+      }) },
+    { id: "estonia", pais: "Estônia", cidade: "", teto: 120,
+      url: "https://tarktee.transpordiamet.ee/tarktee/rest/services/tram/road_cameras/MapServer/0/query?where=1%3D1&outFields=site_name,image_path&outSR=4326&returnGeometry=true&f=geojson&resultRecordCount=2000",
+      fonte: "Transpordiamet — tarktee.transpordiamet.ee",
+      ler: geojson(function (p) {
+        return { nome: p.site_name,
+          img: p.image_path ? "https://tarktee.transpordiamet.ee/images/" + p.image_path : "" };
+      }) },
+    { id: "nsw", pais: "Austrália", cidade: "Sydney / NSW", teto: 140,
+      url: "https://portal.data.nsw.gov.au/arcgis/rest/services/Hosted/TfNSW_Traffic_Cameras_Public/FeatureServer/0/query?where=1%3D1&outFields=title,href,view&resultRecordCount=2000&outSR=4326&f=geojson",
+      fonte: "Transport for NSW — portal.data.nsw.gov.au",
+      ler: geojson(function (p) {
+        return { nome: p.title, img: p.href, desc: p.view };
+      }) },
+    { id: "wsdot", pais: "Estados Unidos", cidade: "Washington", teto: 180,
+      url: "https://data.wsdot.wa.gov/arcgis/rest/services/TravelInformation/TravelInfoCamerasWeather/FeatureServer/0/query?where=1%3D1&outFields=CameraTitle,ImageURL&f=json&outSR=4326&resultRecordCount=2000",
+      fonte: "WSDOT — data.wsdot.wa.gov",
+      ler: function (d) {
+        return ((d && d.features) || []).map(function (f) {
+          var a = f.attributes || {}, g = f.geometry || {};
+          return { nome: a.CameraTitle, lat: g.y, lng: g.x, img: a.ImageURL };
+        });
+      } }
+  ];
+  function geojson(mapProps) {
+    return function (d) {
+      return ((d && d.features) || []).map(function (f) {
+        var c = (f.geometry && f.geometry.coordinates) || [];
+        var base = mapProps(f.properties || {}) || {};
+        base.lat = c[1]; base.lng = c[0];
+        return base;
+      });
+    };
+  }
+  function amostrar(lista, teto) {
+    if (lista.length <= teto) return lista;
+    var passo = lista.length / teto, saida = [];
+    for (var i = 0; i < teto; i++) saida.push(lista[Math.floor(i * passo)]);
+    return saida;
+  }
+  function paraPontos(fonte, rows) {
+    return amostrar(rows.filter(function (r) {
+      return r && isFinite(r.lat) && isFinite(r.lng);
+    }), fonte.teto).map(function (r, i) {
+      return {
+        _gev: "cam-" + fonte.id + "-" + (r.id || i),
+        layer: "cameras", lat: +r.lat, lng: +r.lng,
+        name: "📹 " + (r.nome || "Câmera pública"),
+        kind: "Câmera pública • " + (fonte.cidade ? fonte.cidade + ", " : "") + fonte.pais,
+        description: "Câmera oficial de trânsito" +
+          (fonte.cidade ? " de " + fonte.cidade : "") + " (" + fonte.pais + ")." +
+          (r.desc ? " " + r.desc : "") + " Imagem atualiza a cada 10s no painel.",
+        source: fonte.fonte, url: r.img || "", img: r.img || "",
+        pais: fonte.pais, cidade: fonte.cidade,
+        paint: "rgba(245,34,202,.85)"
+      };
+    });
+  }
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports.cameras = { FONTES: FONTES, amostrar: amostrar,
+      paraPontos: paraPontos };
+  }
+  if (typeof document === "undefined") return;
+
+  var carregadas = {};
+  function ligarCamada() {
+    T(function () {
+      if (window.mxFlags && !window.mxFlags.cameras) {
+        window.mxFlags.cameras = true;
+        if (typeof rebuild19 === "function") rebuild19();
+        if (typeof legend19 === "function") legend19();
+      }
+    });
+  }
+  function adicionar(pts) {
+    T(function () {
+      if (typeof layerPoints === "undefined") return;
+      var novos = pts.filter(function (p) {
+        return !layerPoints.some(function (q) { return q._gev === p._gev; });
+      });
+      if (!novos.length) return;
+      layerPoints = novos.concat(layerPoints);
+      if (typeof rebuild19 === "function") rebuild19();
+      if (typeof legend19 === "function") legend19();
+    });
+  }
+  function carregar(fonte) {
+    if (carregadas[fonte.id]) return;
+    carregadas[fonte.id] = true;
+    fetch(fonte.url, { credentials: "omit" })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (d) { adicionar(paraPontos(fonte, fonte.ler(d))); })
+      .catch(function () { carregadas[fonte.id] = false; });
+  }
+  var worldListOk = false;
+  function carregarWorldList() {
+    if (worldListOk) return;
+    fetch("https://microtexa.github.io/radar-global-microtexa/world-list-cam.json",
+      { credentials: "omit", cache: "no-cache" })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (d) {
+        var porPais = {};
+        (d.cameras || []).forEach(function (c) {
+          (porPais[c.pais] = porPais[c.pais] || []).push(c);
+        });
+        var pts = [];
+        Object.keys(porPais).forEach(function (pais) {
+          amostrar(porPais[pais], 90).forEach(function (c, i) {
+            pts.push({
+              _gev: "worldlist-" + pais + "-" + i, layer: "cameras",
+              lat: c.lat, lng: c.lng, name: "📹 " + c.nome,
+              kind: "Câmera pública • " + (c.cidade ? c.cidade + ", " : "") + pais,
+              description: "World List Cam — câmera oficial de " + pais +
+                ". Imagem atualiza a cada 10s no painel.",
+              source: c.fonte, url: c.imagem || "", img: c.imagem || "",
+              pais: pais, cidade: c.cidade || "",
+              paint: "rgba(245,34,202,.85)"
+            });
+          });
+        });
+        if (pts.length) { worldListOk = true; adicionar(pts); }
+      })
+      .catch(function () { /* sem World List publicada, fontes diretas */ });
+  }
+  function iniciar() {
+    ligarCamada();
+    carregarWorldList();
+    FONTES.forEach(function (f, i) {
+      setTimeout(function () { T(function () { carregar(f); }); }, 800 + i * 700);
+    });
+  }
+  setTimeout(iniciar, 1200);
+  setInterval(function () { ligarCamada(); iniciar(); }, 60000);
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) iniciar();
+  });
+
+  /* Painel da câmera: imagem ao vivo atualizando a cada 10s. */
+  var content = document.getElementById("content");
+  function painelCamera() {
+    T(function () {
+      if (!content || typeof point === "undefined" || !point || !point.img) return;
+      if (content.querySelector("[data-mx-cam]")) return;
+      var box = document.createElement("div");
+      box.setAttribute("data-mx-cam", "1");
+      box.style.cssText = "width:100%;max-width:100%;box-sizing:border-box;margin-top:10px";
+      var img = document.createElement("img");
+      img.alt = point.name || "Câmera pública";
+      img.style.cssText = "width:100%;max-width:100%;border-radius:12px;display:block;background:#07182b";
+      var base = point.img;
+      var atualizar = function () {
+        img.src = base + (base.indexOf("?") === -1 ? "?" : "&") + "t=" + Date.now();
+      };
+      atualizar();
+      var timer = setInterval(function () {
+        if (!document.body.contains(box)) { clearInterval(timer); return; }
+        atualizar();
+      }, 10000);
+      var cap = document.createElement("p");
+      cap.style.cssText = "margin:6px 0 0;opacity:.85";
+      cap.textContent = "📹 " + (point.cidade ? point.cidade + ", " : "") +
+        (point.pais || "") + " • imagem oficial, atualiza a cada 10s";
+      box.appendChild(img); box.appendChild(cap);
+      content.appendChild(box);
+    });
+  }
+  /* Seção Câmeras no painel do país. */
+  var PAISES = { "Reino Unido": 1, "França": 1, "Estônia": 1,
+    "Austrália": 1, "Estados Unidos": 1, "Itália": 1, "Hong Kong": 1,
+    "Nova Zelândia": 1, "Canadá": 1, "Espanha": 1, "Inglaterra": "Reino Unido",
+    "EUA": "Estados Unidos" };
+  function painelPais() {
+    T(function () {
+      if (!content || content.querySelector("[data-mx-cams-pais]")) return;
+      var h = content.querySelector("h3");
+      if (!h) return;
+      var nome = (h.textContent || "").trim();
+      var pais = PAISES[nome] === 1 ? nome : PAISES[nome];
+      if (!pais || typeof layerPoints === "undefined") return;
+      var cams = layerPoints.filter(function (p) {
+        return p.layer === "cameras" && p.pais === pais;
+      }).slice(0, 12);
+      if (!cams.length) return;
+      var box = document.createElement("div");
+      box.setAttribute("data-mx-cams-pais", "1");
+      box.style.cssText = "display:flex;flex-direction:column;gap:6px;width:100%;max-width:100%;box-sizing:border-box;margin-top:12px";
+      var titulo = document.createElement("p");
+      titulo.style.cssText = "margin:0";
+      titulo.innerHTML = "<strong>📹 Câmeras públicas — " + pais + "</strong>";
+      box.appendChild(titulo);
+      cams.forEach(function (p) {
+        var b = document.createElement("button");
+        b.type = "button"; b.className = "wide";
+        b.style.cssText = "width:100%;max-width:100%;min-width:0;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere;text-align:left";
+        b.textContent = p.name;
+        b.onclick = function () {
+          T(function () { if (typeof openEvent === "function") openEvent(p); });
+        };
+        box.appendChild(b);
+      });
+      content.appendChild(box);
+    });
+  }
+  if (content && typeof MutationObserver !== "undefined") {
+    new MutationObserver(function () { painelCamera(); painelPais(); })
+      .observe(content, { childList: true, subtree: false });
+  }
+  setInterval(function () { painelCamera(); painelPais(); }, 2000);
 })();
