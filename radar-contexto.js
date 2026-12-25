@@ -2601,6 +2601,7 @@
   var carregadas = {};
   function ligarCamada() {
     T(function () {
+      if (window.__mxCamadasAplicadas) return;
       if (window.mxFlags && !window.mxFlags.cameras) {
         window.mxFlags.cameras = true;
         if (typeof rebuild19 === "function") rebuild19();
@@ -2932,6 +2933,7 @@
   var inicio = Date.now();
   function forcarCamadas() {
     T(function () {
+      if (window.__mxCamadasAplicadas) return;
       var jaForcou = localStorage.getItem("mxForcaCamV1") === "1";
       var dentroDoMinuto = Date.now() - inicio < 60000;
       if (jaForcou && !dentroDoMinuto) return;
@@ -2992,4 +2994,307 @@
     new MutationObserver(vigiar).observe(document.body || document.documentElement,
       { childList: true, subtree: true });
   });
+})();
+
+/* ===== Painel Camadas nativo (foto 18:06) =====
+   CAUSA do erro: o painel original criava <iframe id=mxmap> e fazia
+   iframe.src = './camadas.html'. No site isso resolve; no app a
+   origem é appassets.androidplatform.net, o endereço relativo vira
+   appassets.../camadas.html e o WebView mostra "Página da Web não
+   disponível ERR_NAME_NOT_RESOLVED" ocupando o painel inteiro.
+   Correção: painel Camadas reconstruído aqui dentro, SEM iframe:
+   lista das 37 camadas originais, ligar/desligar cada uma (clima,
+   cabos submarinos, câmeras, aviões...), Aplicar grava mxFlags/
+   mxFlags2 e chama refreshLayerPins/rebuild19/legend19 do original,
+   refletindo no globo canvas e no Cesium (sincroniza por mxFlags).
+   Vigia agressivo: nenhum iframe nasce com src relativo/appassets;
+   iframe de erro some em <1s sem ocupar espaço. */
+(function () {
+  "use strict";
+  if (typeof document === "undefined" || window.__mxCamadasNativo) return;
+  window.__mxCamadasNativo = true;
+  function T(fn) { try { return fn(); } catch (e) { return undefined; } }
+
+  var CAMADAS = [
+    ["intel", "Pontos de inteligência", "#f54f22"],
+    ["eventos", "Natureza: todos os eventos (USGS/NASA/GDACS)", "#6c77f8"],
+    ["nat-fogo", "🔥 Fogo / incêndio florestal", "#5ae109"],
+    ["nat-terremoto", "🌐 Terremoto", "#f522af"],
+    ["nat-furacao", "🌀 Furacão / ciclone", "#6cf2f8"],
+    ["nat-tempestade", "⛈️ Tempestade severa", "#e1ab09"],
+    ["nat-enchente", "🌊 Enchente", "#8322f5"],
+    ["nat-vulcao", "🌋 Vulcão", "#6cf883"],
+    ["nat-outros", "🌡️ Outros (seca, neve, deslizamento…)", "#e10924"],
+    ["vento", "💨 Vento forte agora (Open-Meteo)", "#227af5"],
+    ["ar", "🌫️ Qualidade do ar agora (AQI)", "#cff86c"],
+    ["conflito", "Zonas de conflito", "#e109e1"],
+    ["bases", "Bases militares", "#22f5b8"],
+    ["nuclear", "Locais nucleares", "#f8a66c"],
+    ["radiacao", "Monitoramento de radiação", "#2409e1"],
+    ["espaco", "Espaçoportos", "#45f522"],
+    ["cabos", "Cabos submarinos (rotas no mapa)", "#f86cac"],
+    ["oleodutos", "Oleodutos e estreitos", "#09abe1"],
+    ["datacenters", "Data centers de IA", "#f5ec22"],
+    ["resiliencia", "Resiliência do país", "#c96cf8"],
+    ["sancoes", "Sanções", "#09e15a"],
+    ["industrial", "Atividade industrial", "#f53422"],
+    ["agua", "Níveis de água", "#6c89f8"],
+    ["dianoite", "Dia/noite", "#75e109"],
+    ["cameras", "📹 Câmeras públicas ao vivo", "#f522ca"],
+    ["surtos", "Surtos de doenças", "#6cf8ec"],
+    ["voos", "Atrasos de voos (FAA/EUA)", "#e18f09"],
+    ["avioes", "✈️ Aviões ao vivo (OpenSky)", "#6822f5"],
+    ["satelites", "🛰️ Satélites e ISS ao vivo", "#6cf871"],
+    ["gps", "📡 Interferência GPS (gpsjam)", "#e1093f"],
+    ["ciber", "🛡️ Ataque cibernético e vírus", "#2295f5"],
+    ["violencia", "🚨 Mapa da violência (notícia pública local)", "#e1f86c"],
+    ["portos", "⚓ Portos, estreitos e navios (AIS)", "#c509e1"],
+    ["minerais", "⛏️ Minerais críticos", "#22f59d"],
+    ["barragens", "🏗️ Barragens e instalações", "#f8946c"],
+    ["radios-mapa", "📻 Rádios do mundo no mapa", "#090ae1"],
+    ["anotacoes", "📌 Minhas anotações e rota", "#60f522"]
+  ];
+  window.__mxCamadasLista = CAMADAS;
+
+  /* --- Vigia anti-iframe-erro agressivo --- */
+  function srcRuim(fr) {
+    var src = fr.getAttribute && fr.getAttribute("src");
+    if (fr.id === "mxmap") return true;
+    if (!src) return false;
+    if (/appassets\.androidplatform\.net/i.test(src)) return true;
+    if (/camadas\.html/i.test(src)) return true;
+    /* Relativo (sem esquema e sem //) no app herda appassets. */
+    if (!/^(https?:)?\/\//i.test(src) && !/^(data|blob|about):/i.test(src)) {
+      return /appassets/i.test(String(location.hostname || ""));
+    }
+    return false;
+  }
+  function limparIframes() {
+    T(function () {
+      document.querySelectorAll("iframe").forEach(function (fr) {
+        var ruim = srcRuim(fr);
+        if (!ruim) {
+          T(function () {
+            var doc = fr.contentDocument;
+            var texto = doc && doc.body
+              ? String(doc.body.textContent || "") : "";
+            if (/ERR_NAME_NOT_RESOLVED|Página da Web não disponível/i
+                .test(texto)) ruim = true;
+          });
+        }
+        if (ruim) {
+          window.__mxIframeErroRemovido =
+            (fr.getAttribute && fr.getAttribute("src")) || fr.src || "";
+          T(function () { fr.remove(); });
+          if (fr.parentNode) {
+            fr.style.display = "none";
+            fr.style.width = "0"; fr.style.height = "0";
+            fr.style.flex = "0 0 0";
+          }
+        }
+      });
+    });
+  }
+  window.__mxLimparIframesErro2 = limparIframes;
+  limparIframes();
+  setInterval(limparIframes, 250);
+  T(function () {
+    new MutationObserver(limparIframes)
+      .observe(document.documentElement,
+        { childList: true, subtree: true, attributes: true,
+          attributeFilter: ["src"] });
+  });
+  /* Nenhum iframe nasce com src relativo/appassets: bloqueia na
+     atribuição (propriedade e setAttribute), sem tocar em iframe
+     legítimo absoluto (YouTube, Waze, OpenStreetMap). */
+  T(function () {
+    var desc = Object.getOwnPropertyDescriptor(
+      HTMLIFrameElement.prototype, "src");
+    if (desc && desc.set && !desc.set.__mxGuardado) {
+      var setOriginal = desc.set;
+      var setGuardado = function (v) {
+        var txt = String(v || "");
+        if (/appassets\.androidplatform\.net/i.test(txt) ||
+            /camadas\.html/i.test(txt) ||
+            (txt && !/^(https?:)?\/\//i.test(txt) &&
+             !/^(data|blob|about):/i.test(txt) &&
+             /appassets/i.test(String(location.hostname || "")))) {
+          window.__mxIframeSrcBloqueado = txt;
+          T(function () { this.remove(); }.bind(this));
+          return;
+        }
+        return setOriginal.call(this, v);
+      };
+      setGuardado.__mxGuardado = true;
+      Object.defineProperty(HTMLIFrameElement.prototype, "src", {
+        get: desc.get, set: setGuardado,
+        configurable: true, enumerable: desc.enumerable
+      });
+    }
+  });
+  T(function () {
+    var setAttr = Element.prototype.setAttribute;
+    if (!setAttr.__mxGuardado) {
+      var guardado = function (nome, valor) {
+        if (this.tagName === "IFRAME" &&
+            String(nome).toLowerCase() === "src") {
+          var txt = String(valor || "");
+          if (/appassets\.androidplatform\.net/i.test(txt) ||
+              /camadas\.html/i.test(txt)) {
+            window.__mxIframeSrcBloqueado = txt;
+            var el = this;
+            setTimeout(function () { T(function () { el.remove(); }); }, 0);
+            return;
+          }
+        }
+        return setAttr.call(this, nome, valor);
+      };
+      guardado.__mxGuardado = true;
+      Element.prototype.setAttribute = guardado;
+    }
+  });
+
+  /* --- Painel nativo --- */
+  function flagsAtuais() {
+    var f = {};
+    T(function () {
+      var salvo = JSON.parse(localStorage.getItem("mxFlags2") || "null");
+      if (salvo && salvo.flags) f = salvo.flags;
+    });
+    if (window.mxFlags) {
+      Object.keys(window.mxFlags).forEach(function (k) {
+        f[k] = window.mxFlags[k];
+      });
+    }
+    return f;
+  }
+  function aplicar(flags) {
+    window.mxFlags = flags;
+    window.__mxCamadasAplicadas = true;
+    T(function () { localStorage.setItem("mxForcaCamV1", "1"); });
+    var pins = T(function () {
+      return (typeof layerPoints !== "undefined" && layerPoints)
+        ? layerPoints.slice() : [];
+    }) || [];
+    T(function () {
+      localStorage.setItem("mxFlags2",
+        JSON.stringify({ flags: flags, pins: pins }));
+    });
+    var ok = T(function () {
+      if (typeof refreshLayerPins === "function") {
+        refreshLayerPins({ flags: flags, pins: pins });
+        return true;
+      }
+      return false;
+    });
+    if (!ok) {
+      T(function () { if (typeof rebuild19 === "function") rebuild19(); });
+      T(function () { if (typeof legend19 === "function") legend19(); });
+    }
+    T(function () {
+      var ligadas = CAMADAS.filter(function (c) { return flags[c[0]]; });
+      var tag = document.getElementById("tag");
+      if (tag) tag.textContent = ligadas.length +
+        " camadas ligadas no globo. Toque na legenda para localizar.";
+    });
+    window.__mxUltimoAplicar = flags;
+  }
+  window.__mxAplicarCamadas = aplicar;
+
+  function abrirPainel() {
+    if (document.getElementById("mxmodal")) return;
+    T(function () { if (typeof stop === "function") stop(); });
+    T(function () { if (typeof closePanel === "function") closePanel(); });
+    var flags = flagsAtuais();
+    var shell = document.createElement("div");
+    shell.id = "mxmodal";
+    shell.setAttribute("data-mx-camadas-nativo", "1");
+    shell.style.cssText = "position:fixed;inset:0;background:#06152a;" +
+      "display:flex;flex-direction:column;z-index:99999;padding:6px;" +
+      "box-sizing:border-box";
+    var bar = document.createElement("div");
+    bar.className = "row";
+    bar.style.cssText = "margin:0 0 5px;display:flex;gap:6px;flex-wrap:wrap";
+    var bAplicar = document.createElement("button");
+    bAplicar.id = "applyLayers"; bAplicar.className = "primary";
+    bAplicar.type = "button";
+    bAplicar.textContent = "✓ Aplicar no globo";
+    bAplicar.style.cssText = "flex:1 1 45%;min-width:0;padding:12px 8px";
+    var bCancelar = document.createElement("button");
+    bCancelar.id = "undoLayers"; bCancelar.type = "button";
+    bCancelar.textContent = "Cancelar";
+    bCancelar.style.cssText = "flex:1 1 45%;min-width:0;padding:12px 8px";
+    bar.appendChild(bAplicar); bar.appendChild(bCancelar);
+    shell.appendChild(bar);
+
+    var titulo = document.createElement("div");
+    titulo.textContent = "Camadas do globo — liga/desliga cada ponto " +
+      "e aperta Aplicar no globo";
+    titulo.style.cssText = "color:#e8f4ff;font:600 14px system-ui;" +
+      "padding:6px 4px";
+    shell.appendChild(titulo);
+
+    var lista = document.createElement("div");
+    lista.setAttribute("data-mx-lista-camadas", "1");
+    lista.style.cssText = "flex:1;min-height:0;overflow-y:auto;" +
+      "display:flex;flex-direction:column;gap:6px;padding:2px";
+    var caixas = {};
+    CAMADAS.forEach(function (c) {
+      var rotulo = document.createElement("label");
+      rotulo.style.cssText = "display:flex;align-items:center;gap:10px;" +
+        "background:#0a2a4a;color:#e8f4ff;border:1px solid #274159;" +
+        "border-radius:10px;padding:11px 12px;font:500 14px system-ui;" +
+        "cursor:pointer;box-sizing:border-box;width:100%";
+      var caixa = document.createElement("input");
+      caixa.type = "checkbox";
+      caixa.checked = !!flags[c[0]];
+      caixa.setAttribute("data-camada", c[0]);
+      caixa.style.cssText = "width:20px;height:20px;flex:none";
+      var ponto = document.createElement("span");
+      ponto.style.cssText = "width:12px;height:12px;border-radius:50%;" +
+        "flex:none;background:" + c[2];
+      var nome = document.createElement("span");
+      nome.textContent = c[1];
+      nome.style.cssText = "flex:1;min-width:0;overflow-wrap:anywhere";
+      rotulo.appendChild(caixa); rotulo.appendChild(ponto);
+      rotulo.appendChild(nome);
+      lista.appendChild(rotulo);
+      caixas[c[0]] = caixa;
+    });
+    shell.appendChild(lista);
+    document.body.appendChild(shell);
+    limparIframes();
+
+    bCancelar.onclick = function () { shell.remove(); };
+    bAplicar.onclick = function () {
+      var novas = {};
+      CAMADAS.forEach(function (c) {
+        novas[c[0]] = !!(caixas[c[0]] && caixas[c[0]].checked);
+      });
+      aplicar(novas);
+      shell.remove();
+      T(function () {
+        if (typeof velocity !== "undefined") velocity = 0;
+      });
+    };
+  }
+  window.__mxAbrirCamadas = abrirPainel;
+
+  /* Toma o botão Camadas do original (que abria o iframe quebrado).
+     Reafirma por 1 minuto caso o original religue o onclick. */
+  var inicio = Date.now();
+  function tomarBotao() {
+    T(function () {
+      var btn = document.getElementById("layers");
+      if (!btn) return;
+      if (btn.__mxNativo) return;
+      btn.__mxNativo = true;
+      btn.onclick = function (ev) {
+        if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+        abrirPainel();
+      };
+    });
+    if (Date.now() - inicio < 60000) setTimeout(tomarBotao, 1000);
+  }
+  tomarBotao();
 })();
