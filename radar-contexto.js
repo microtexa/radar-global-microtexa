@@ -1076,3 +1076,588 @@
     setInterval(injetar, 1000);
   } catch (e) {}
 })();
+
+/* ===== Motor 3D realista estilo God's Eye View (MIT, Bilawal Sidhu,
+   github.com/uhrichsam4/gods-eye-view) — pedido do André 2026-12-25:
+   globo fotorrealista igual ao dele, radares melhores, mapa-mundo
+   atualizado, sem a parte de Cartões. Implementação nossa com
+   CesiumJS (Apache-2.0) de CDN pública gratuita, SEM chave paga:
+   imagem de satélite Esri World Imagery + nomes Esri Reference
+   (atribuição na tela), reserva OpenStreetMap se a Esri falhar.
+   Google 3D Tiles (pago, o que o God's Eye usa) fica fora.
+   Se o CDN/WebGL falhar, o globo canvas original continua —
+   nunca tela preta. Rádio, notícias, ícones coloridos, Camadas e
+   o botão Atualizar dentro do Monitor não são tocados. ===== */
+(function () {
+  "use strict";
+  function T(fn) { try { return fn(); } catch (e) { return undefined; } }
+
+  /* --- ajudantes puros (testáveis fora do navegador) --- */
+  var LIMITES = { avioes: 250, portos: 200, satelites: 90, cameras: 180,
+                  natureza: 250, cidades: 60, outros: 250, total: 900, trilhas: 120 };
+  function num(txt, re) {
+    var m = String(txt || "").match(re);
+    return m ? parseFloat(String(m[1]).replace(/\./g, "").replace(",", ".")) : NaN;
+  }
+  function altitudeDe(p) {
+    if (!p) return 0;
+    if (isFinite(p.alt)) return Math.max(0, p.alt);
+    var d = p.description || "";
+    var km = num(d, /altitude\s*([\d.,]+)\s*km/i);
+    if (isFinite(km)) return km * 1000;
+    var m = num(d, /altitude\s*([\d.,]+)\s*m\b/i);
+    if (isFinite(m)) return m;
+    if (p.layer === "satelites") return 550000;
+    if (p.layer === "avioes") return 10000;
+    if (p.layer === "cameras") return 40;
+    return 0;
+  }
+  function rumoDe(p) {
+    if (p && isFinite(p.hdg)) return p.hdg;
+    var h = num(p && p.description, /rumo\s*([\d.,]+)°/i);
+    return isFinite(h) ? h : NaN;
+  }
+  function categoriaDe(p, natural) {
+    if (!p) return "outros";
+    if (p.ship || p.layer === "portos") return "portos";
+    if (p.layer === "avioes") return "avioes";
+    if (p.layer === "satelites") return "satelites";
+    if (p.layer === "cameras") return "cameras";
+    if (p.layer && /^nat-/.test(p.layer)) return "natureza";
+    if (natural && typeof p.type === "number" && natural[p.type]) return "natureza";
+    return "outros";
+  }
+  function chaveCamada(p, natural) {
+    if (!p) return "";
+    if (p.layer) return p.layer;
+    if (natural && typeof p.type === "number") return natural[p.type] || "";
+    return "";
+  }
+  function visivelNaCamada(p, flags, natural) {
+    if (!flags) return true;
+    var k = chaveCamada(p, natural);
+    if (k && Object.prototype.hasOwnProperty.call(flags, k)) return !!flags[k];
+    if (categoriaDe(p, natural) === "natureza" &&
+        Object.prototype.hasOwnProperty.call(flags, "eventos")) return !!flags.eventos;
+    return true;
+  }
+  function idDe(p, cat) {
+    if (p._gev) return "gev:" + p._gev;
+    return cat + ":" + (p.name || "") + "@" +
+      (Math.round(p.lat * 100) / 100) + "," + (Math.round(p.lng * 100) / 100);
+  }
+  /* Aplica tetos por categoria e total (celular não trava). */
+  function limitar(pontos, natural) {
+    var conta = {}, saida = [];
+    for (var i = 0; i < pontos.length && saida.length < LIMITES.total; i++) {
+      var p = pontos[i];
+      if (!p || !isFinite(p.lat) || !isFinite(p.lng)) continue;
+      var cat = categoriaDe(p, natural);
+      conta[cat] = (conta[cat] || 0) + 1;
+      if (conta[cat] > (LIMITES[cat] || LIMITES.outros)) continue;
+      saida.push(p);
+    }
+    return saida;
+  }
+  function distGraus(a, b, c, d) {
+    var x = (c - a), y = (d - b) * Math.cos(a * Math.PI / 180);
+    return Math.sqrt(x * x + y * y);
+  }
+  function paisMaisPerto(lat, lng, paises, maxGraus) {
+    var melhor = null, melhorD = Infinity;
+    (paises || []).forEach(function (c) {
+      if (!c || !isFinite(c.lat) || !isFinite(c.lng)) return;
+      var d = distGraus(lat, lng, c.lat, c.lng);
+      if (d < melhorD) { melhorD = d; melhor = c; }
+    });
+    return melhorD <= maxGraus ? melhor : null;
+  }
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports.cesium = { LIMITES: LIMITES, altitudeDe: altitudeDe,
+      rumoDe: rumoDe, categoriaDe: categoriaDe, chaveCamada: chaveCamada,
+      visivelNaCamada: visivelNaCamada, idDe: idDe, limitar: limitar,
+      paisMaisPerto: paisMaisPerto };
+  }
+  if (typeof document === "undefined") return;
+
+  /* --- tirar a parte de Cartões (capítulo do Monitor mundial:
+     ações de empresas de pagamentos). Só esse botão some; rádio,
+     notícias e os outros capítulos ficam. --- */
+  function tirarCartoes() {
+    T(function () {
+      document.querySelectorAll("#hub button").forEach(function (b) {
+        var titulo = b.querySelector ? b.querySelector("b") : null;
+        var texto = (titulo ? titulo.textContent : b.textContent || "").trim();
+        if (texto === "Cartões" && b.style.display !== "none") {
+          b.style.display = "none";
+          b.setAttribute("data-mx-sem-cartoes", "1");
+        }
+      });
+    });
+  }
+  tirarCartoes();
+  T(function () {
+    new MutationObserver(tirarCartoes).observe(document.body,
+      { childList: true, subtree: true });
+  });
+  setInterval(tirarCartoes, 2000);
+
+  var stage = document.getElementById("stage");
+  var canvasOriginal = document.getElementById("space");
+  if (!stage || !canvasOriginal || window.__mxCesium) return;
+  window.__mxCesium = "carregando";
+
+  var CDN = "https://cdn.jsdelivr.net/npm/cesium@1.124.0/Build/Cesium/";
+  var viewer = null, box = null, girando = true, pausaGiroAte = 0;
+  var entidades = {};   /* id -> {ent, trilha, historico:[], ponto} */
+  var icones = {};
+  var ultimoSync = 0, assinaturaFlags = "";
+
+  function icone(emoji, cor) {
+    var chave = emoji + cor;
+    if (icones[chave]) return icones[chave];
+    var c = document.createElement("canvas"); c.width = c.height = 64;
+    var x = c.getContext("2d");
+    x.beginPath(); x.arc(32, 32, 27, 0, 6.2832);
+    x.fillStyle = cor; x.fill();
+    x.lineWidth = 4; x.strokeStyle = "rgba(255,255,255,.92)"; x.stroke();
+    x.font = "30px system-ui"; x.textAlign = "center"; x.textBaseline = "middle";
+    x.fillText(emoji, 32, 34);
+    icones[chave] = c.toDataURL();
+    return icones[chave];
+  }
+  var VISUAL = {
+    avioes:    ["✈️", "rgba(104,34,245,.88)"],
+    portos:    ["⚓", "rgba(197,9,225,.88)"],
+    satelites: ["🛰️", "rgba(24,140,70,.90)"],
+    cameras:   ["📹", "rgba(245,34,202,.85)"],
+    natureza:  ["🌋", "rgba(245,80,34,.90)"],
+    cidades:   ["📍", "rgba(4,90,80,.90)"],
+    outros:    ["●",  "rgba(30,110,200,.88)"]
+  };
+  function corDoPonto(p, cat) {
+    return (p && typeof p.paint === "string" && p.paint) || VISUAL[cat][1];
+  }
+
+  function falhar(motivo) {
+    /* Fallback honesto: globo canvas original volta/continua. */
+    window.__mxCesium = "fallback:" + motivo;
+    T(function () { if (box) box.remove(); });
+    T(function () { canvasOriginal.style.visibility = ""; });
+    box = null; viewer = null;
+  }
+
+  function carregarCesium() {
+    T(function () { window.CESIUM_BASE_URL = CDN; });
+    var css = document.createElement("link");
+    css.rel = "stylesheet"; css.href = CDN + "Widgets/widgets.css";
+    document.head.appendChild(css);
+    var s = document.createElement("script");
+    s.src = CDN + "Cesium.js";
+    s.async = true;
+    var prazo = setTimeout(function () {
+      if (!viewer) falhar("cdn-lento");
+    }, 25000);
+    s.onload = function () {
+      clearTimeout(prazo);
+      T(iniciar) || falhar("iniciar");
+    };
+    s.onerror = function () { clearTimeout(prazo); falhar("cdn"); };
+    document.head.appendChild(s);
+  }
+
+  function provedorEsri(servico, credito) {
+    return new Cesium.UrlTemplateImageryProvider({
+      url: "https://server.arcgisonline.com/ArcGIS/rest/services/" +
+        servico + "/MapServer/tile/{z}/{y}/{x}",
+      credit: credito, maximumLevel: 18
+    });
+  }
+  function provedorOsm() {
+    return new Cesium.UrlTemplateImageryProvider({
+      url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+      credit: "© OpenStreetMap contributors", maximumLevel: 19
+    });
+  }
+
+  function iniciar() {
+    if (typeof Cesium === "undefined") return false;
+    box = document.createElement("div");
+    box.id = "mxCesium";
+    box.setAttribute("aria-label", "Globo 3D fotorrealista");
+    box.style.cssText = "position:absolute;inset:0;z-index:1;background:#020611";
+    stage.insertBefore(box, canvasOriginal.nextSibling);
+
+    viewer = new Cesium.Viewer(box, {
+      animation: false, timeline: false, baseLayerPicker: false,
+      geocoder: false, homeButton: false, sceneModePicker: false,
+      navigationHelpButton: false, fullscreenButton: false,
+      infoBox: false, selectionIndicator: false,
+      baseLayer: new Cesium.ImageryLayer(provedorEsri("World_Imagery",
+        "Esri, Maxar, Earthstar Geographics")),
+      terrainProvider: new Cesium.EllipsoidTerrainProvider(),
+      requestRenderMode: false,
+      contextOptions: { webgl: { alpha: false, antialias: true } }
+    });
+    /* Nomes de cidades/países por cima da foto de satélite. */
+    T(function () {
+      var nomes = viewer.imageryLayers.addImageryProvider(
+        provedorEsri("Reference/World_Boundaries_and_Places", "Esri"));
+      nomes.alpha = 0.92;
+    });
+    /* Se a Esri falhar de verdade, cai pro OpenStreetMap. */
+    var errosTile = 0, trocouOsm = false;
+    T(function () {
+      viewer.imageryLayers.get(0).imageryProvider.errorEvent
+        .addEventListener(function () {
+          if (++errosTile > 8 && !trocouOsm && viewer) {
+            trocouOsm = true;
+            T(function () {
+              viewer.imageryLayers.remove(viewer.imageryLayers.get(0), true);
+              viewer.imageryLayers.addImageryProvider(provedorOsm(), 0);
+            });
+          }
+        });
+    });
+
+    var cena = viewer.scene, globo = cena.globe;
+    cena.skyAtmosphere.show = true;
+    cena.fog.enabled = true;
+    globo.enableLighting = true;           /* dia/noite real pelo Sol */
+    globo.dynamicAtmosphereLighting = true;
+    globo.showGroundAtmosphere = true;
+    globo.maximumScreenSpaceError = 2;     /* qualidade x celular */
+    viewer.resolutionScale = Math.min(window.devicePixelRatio || 1, 1.5);
+    T(function () { cena.postProcessStages.fxaa.enabled = true; });
+    /* Crédito da fonte pequeno, sem cobrir os ícones. */
+    T(function () {
+      var cred = box.querySelector(".cesium-widget-credits");
+      if (cred) cred.style.cssText =
+        "position:absolute;right:6px;bottom:2px;font-size:9px;opacity:.75";
+    });
+
+    /* Vista inicial: Brasil/Atlântico, igual à abertura do Radar. */
+    viewer.camera.setView({
+      destination: Cesium.Cartesian3.fromDegrees(-46, -12, 16500000),
+      orientation: { heading: 0, pitch: -Math.PI / 2, roll: 0 }
+    });
+    var ctrl = cena.screenSpaceCameraController;
+    ctrl.minimumZoomDistance = 180;        /* até a rua */
+    ctrl.maximumZoomDistance = 60000000;
+    ctrl.enableTilt = true;
+
+    canvasOriginal.style.visibility = "hidden";
+    window.__mxCesium = "ativo";
+    ligarControles();
+    ligarClique();
+    sincronizar(true);
+    setInterval(function () { T(function () { sincronizar(false); }); }, 5000);
+    setInterval(vigiarFlagsESensor, 2000);
+    T(function () {
+      cena.preRender.addEventListener(function () {
+        T(girarSeLigado);
+      });
+    });
+    return true;
+  }
+
+  function girarSeLigado() {
+    if (!viewer || !girando || document.hidden) return;
+    if (Date.now() < pausaGiroAte) return;
+    if (viewer.camera.positionCartographic.height < 3500000) return;
+    viewer.camera.rotateRight(0.00035);
+  }
+
+  /* Botões +/−/⌖/Ⅱ existentes passam a mandar no globo 3D. */
+  function ligarControles() {
+    document.addEventListener("click", function (ev) {
+      if (!viewer || !ev.target || !ev.target.closest) return;
+      var b = ev.target.closest("#plus,#minus,#home,#spin");
+      if (!b) return;
+      ev.preventDefault(); ev.stopPropagation();
+      var altura = viewer.camera.positionCartographic.height;
+      if (b.id === "plus") viewer.camera.zoomIn(altura * 0.45);
+      else if (b.id === "minus") viewer.camera.zoomOut(altura * 0.6);
+      else if (b.id === "home") {
+        T(function () { if (typeof closePanel === "function") closePanel(); });
+        viewer.camera.flyTo({
+          destination: Cesium.Cartesian3.fromDegrees(-46, -12, 16500000),
+          duration: 1.6
+        });
+      } else if (b.id === "spin") {
+        girando = !girando;
+        b.textContent = girando ? "Ⅱ" : "▷";
+        T(function () { if (typeof spin === "function") spin(girando); });
+      }
+    }, true);
+    ["pointerdown", "wheel", "touchstart"].forEach(function (tipo) {
+      box.addEventListener(tipo, function () {
+        pausaGiroAte = Date.now() + 20000;
+      }, { passive: true });
+    });
+  }
+
+  function abrirPonto(p) {
+    if (!p) return;
+    pausaGiroAte = Date.now() + 60000;
+    T(function () {
+      if (typeof openEvent === "function") { openEvent(p); return; }
+      throw new Error("sem openEvent");
+    }) || T(function () {
+      var tag = document.getElementById("tag");
+      if (tag) tag.textContent = (p.kind ? p.kind + " • " : "") + (p.name || "");
+    });
+  }
+
+  function ligarClique() {
+    var handler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
+    handler.setInputAction(function (clique) {
+      T(function () {
+        var pegos = viewer.scene.drillPick(clique.position, 6) || [];
+        for (var i = 0; i < pegos.length; i++) {
+          var ent = pegos[i] && pegos[i].id;
+          if (ent && ent.mxPonto) { abrirPonto(ent.mxPonto); return; }
+          if (ent && ent.mxCidade) { abrirPonto(ent.mxCidade); return; }
+        }
+        /* Clique no país: país mais perto do ponto tocado abre o
+           painel existente (TV/rádios/notícias daquele país). */
+        var raio = viewer.camera.getPickRay(clique.position);
+        var pos = raio && viewer.scene.globe.pick(raio, viewer.scene);
+        if (!pos) return;
+        var carto = Cesium.Cartographic.fromCartesian(pos);
+        var la = Cesium.Math.toDegrees(carto.latitude);
+        var lo = Cesium.Math.toDegrees(carto.longitude);
+        var altura = viewer.camera.positionCartographic.height;
+        var limite = altura > 9000000 ? 26 : altura > 2500000 ? 13 : 6;
+        var pais = (typeof Si !== "undefined") ?
+          paisMaisPerto(la, lo, Si, limite) : null;
+        if (pais && typeof country === "function") {
+          pausaGiroAte = Date.now() + 60000;
+          country(pais);
+          viewer.camera.flyTo({
+            destination: Cesium.Cartesian3.fromDegrees(
+              pais.lng, pais.lat, Math.max(900000, altura * 0.45)),
+            duration: 1.4
+          });
+        }
+      });
+    }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
+  }
+
+  function posicao(p) {
+    return Cesium.Cartesian3.fromDegrees(p.lng, p.lat, altitudeDe(p));
+  }
+
+  function criarEntidade(p, cat) {
+    var visual = VISUAL[cat] || VISUAL.outros;
+    var rumo = rumoDe(p);
+    var ent = viewer.entities.add({
+      position: posicao(p),
+      billboard: {
+        image: icone(visual[0], corDoPonto(p, cat)),
+        width: cat === "cidades" ? 26 : 30,
+        height: cat === "cidades" ? 26 : 30,
+        verticalOrigin: Cesium.VerticalOrigin.CENTER,
+        rotation: (cat === "avioes" && isFinite(rumo)) ?
+          -rumo * Math.PI / 180 : 0,
+        alignedAxis: Cesium.Cartesian3.UNIT_Z,
+        scaleByDistance: new Cesium.NearFarScalar(2e5, 1.15, 2.2e7, 0.55),
+        disableDepthTestDistance: cat === "satelites" ? 0 : 4000000
+      },
+      label: (cat === "cidades" || cat === "avioes") ? {
+        text: String(p.name || "").slice(0, 26),
+        font: "600 12px system-ui",
+        fillColor: Cesium.Color.WHITE,
+        outlineColor: Cesium.Color.fromCssColorString("#021329"),
+        outlineWidth: 3, style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+        pixelOffset: new Cesium.Cartesian2(0, -24),
+        distanceDisplayCondition:
+          new Cesium.DistanceDisplayCondition(0, cat === "cidades" ? 9000000 : 4500000)
+      } : undefined
+    });
+    ent.mxPonto = p;
+    return ent;
+  }
+
+  function atualizarTrilha(reg, p, cat) {
+    if (cat !== "avioes" && cat !== "portos" && cat !== "satelites") return;
+    var ultimo = reg.historico[reg.historico.length - 1];
+    if (!ultimo || Math.abs(ultimo[0] - p.lat) > 0.01 ||
+        Math.abs(ultimo[1] - p.lng) > 0.01) {
+      reg.historico.push([p.lat, p.lng, altitudeDe(p)]);
+      if (reg.historico.length > 40) reg.historico.shift();
+    }
+    if (reg.historico.length < 2) return;
+    var graus = [];
+    reg.historico.forEach(function (h) { graus.push(h[1], h[0], h[2]); });
+    var posicoes = Cesium.Cartesian3.fromDegreesArrayHeights(graus);
+    if (!reg.trilha) {
+      if (Object.keys(entidades).length > LIMITES.trilhas * 4) return;
+      reg.trilha = viewer.entities.add({
+        polyline: {
+          positions: posicoes, width: 1.6,
+          material: Cesium.Color.fromCssColorString("#ffd54f").withAlpha(0.75)
+        }
+      });
+    } else {
+      reg.trilha.polyline.positions = posicoes;
+    }
+  }
+
+  /* Mesmas capitais/cidades famosas já marcadas no globo original. */
+  var CIDADES_3D = [
+    ["Brasília", -15.79, -47.88, 1], ["São Paulo", -23.55, -46.63, 1],
+    ["Rio de Janeiro", -22.91, -43.17, 1], ["Recife", -8.05, -34.88, 1],
+    ["Itajaí", -26.91, -48.67, 1], ["Florianópolis", -27.59, -48.55, 0],
+    ["Salvador", -12.97, -38.50, 0], ["Fortaleza", -3.73, -38.52, 0],
+    ["Manaus", -3.12, -60.02, 0], ["Belém", -1.46, -48.49, 0],
+    ["Porto Alegre", -30.03, -51.23, 0], ["Curitiba", -25.43, -49.27, 0],
+    ["Belo Horizonte", -19.92, -43.94, 0], ["Goiânia", -16.69, -49.26, 0],
+    ["Lisboa", 38.72, -9.14, 1], ["Porto", 41.16, -8.63, 0],
+    ["Madri", 40.42, -3.70, 0], ["Paris", 48.85, 2.35, 1],
+    ["Londres", 51.51, -0.13, 1], ["Roma", 41.90, 12.50, 0],
+    ["Berlim", 52.52, 13.40, 0], ["Amsterdã", 52.37, 4.90, 0],
+    ["Moscou", 55.76, 37.62, 0], ["Istambul", 41.01, 28.98, 0],
+    ["Cairo", 30.04, 31.24, 0], ["Lagos", 6.52, 3.37, 0],
+    ["Joanesburgo", -26.20, 28.05, 0], ["Dubai", 25.20, 55.27, 1],
+    ["Mumbai", 19.08, 72.88, 0], ["Nova Délhi", 28.61, 77.21, 0],
+    ["Bangkok", 13.76, 100.50, 0], ["Singapura", 1.35, 103.82, 0],
+    ["Jacarta", -6.21, 106.85, 0], ["Hong Kong", 22.32, 114.17, 0],
+    ["Xangai", 31.23, 121.47, 0], ["Pequim", 39.90, 116.40, 1],
+    ["Seul", 37.57, 126.98, 0], ["Tóquio", 35.68, 139.69, 1],
+    ["Sydney", -33.87, 151.21, 0], ["Auckland", -36.85, 174.76, 0],
+    ["Nova York", 40.71, -74.01, 1], ["Washington", 38.90, -77.04, 0],
+    ["Miami", 25.76, -80.19, 0], ["Los Angeles", 34.05, -118.24, 0],
+    ["Chicago", 41.88, -87.63, 0], ["Toronto", 43.65, -79.38, 0],
+    ["Cidade do México", 19.43, -99.13, 1], ["Havana", 23.11, -82.37, 0],
+    ["Bogotá", 4.71, -74.07, 0], ["Lima", -12.05, -77.04, 0],
+    ["Santiago", -33.45, -70.67, 0], ["Buenos Aires", -34.60, -58.38, 1],
+    ["Montevidéu", -34.90, -56.16, 0], ["Assunção", -25.26, -57.58, 0],
+    ["Reykjavík", 64.15, -21.94, 0], ["Helsinque", 60.17, 24.94, 0]
+  ];
+  function cidadesComoPontos() {
+    return CIDADES_3D.map(function (c) {
+      return { name: c[0], lat: c[1], lng: c[2], layer: "cidades",
+        kind: "Cidade",
+        description: "Capital/cidade famosa. Aproxime o globo 3D até a " +
+          "rua ou toque no país para TV, rádios e notícias de lá.",
+        source: "Imagem Esri World Imagery • nomes Esri Reference",
+        url: "https://www.openstreetmap.org/#map=13/" + c[1] + "/" + c[2] };
+    });
+  }
+
+  function lerNatural() {
+    return T(function () {
+      return (typeof natural !== "undefined") ? natural : null;
+    }) || null;
+  }
+  function coletarPontos() {
+    var natural = lerNatural();
+    var flags = window.mxFlags || null;
+    var todos = [];
+    T(function () {
+      if (typeof layerPoints !== "undefined" && layerPoints) {
+        todos = todos.concat(layerPoints);
+      }
+    });
+    T(function () {
+      if (typeof events !== "undefined" && events) {
+        todos = todos.concat(events);
+      }
+    });
+    todos = todos.filter(function (p) {
+      return p && isFinite(p.lat) && isFinite(p.lng) &&
+        visivelNaCamada(p, flags, natural);
+    });
+    /* Prioridade: aviões/navios/satélites/câmeras/natureza primeiro. */
+    var ordem = { avioes: 0, portos: 1, satelites: 2, cameras: 3,
+                  natureza: 4, outros: 5 };
+    todos.sort(function (a, b) {
+      return ordem[categoriaDe(a, natural)] - ordem[categoriaDe(b, natural)];
+    });
+    return { pontos: limitar(todos, natural), natural: natural };
+  }
+
+  /* Sincroniza entidades com as camadas existentes a cada 5s —
+     mesma cadência da tela pedida pelo André. */
+  function sincronizar(forcar) {
+    if (!viewer || document.hidden) return;
+    var agora = Date.now();
+    if (!forcar && agora - ultimoSync < 4500) return;
+    ultimoSync = agora;
+    var coleta = coletarPontos();
+    var vistos = {};
+    coleta.pontos.forEach(function (p) {
+      T(function () {
+        var cat = categoriaDe(p, coleta.natural);
+        var id = idDe(p, cat);
+        vistos[id] = true;
+        var reg = entidades[id];
+        if (!reg) {
+          reg = entidades[id] = { ent: criarEntidade(p, cat),
+                                  trilha: null, historico: [] };
+        } else {
+          reg.ent.position = posicao(p);
+          reg.ent.mxPonto = p;
+          var rumo = rumoDe(p);
+          if (cat === "avioes" && isFinite(rumo) && reg.ent.billboard) {
+            reg.ent.billboard.rotation = -rumo * Math.PI / 180;
+          }
+        }
+        atualizarTrilha(reg, p, cat);
+      });
+    });
+    /* Cidades/capitais marcadas, clique abre o painel existente. */
+    cidadesComoPontos().forEach(function (p) {
+      T(function () {
+        var id = "cidade:" + p.name;
+        vistos[id] = true;
+        if (!entidades[id]) {
+          var ent = criarEntidade(p, "cidades");
+          ent.mxCidade = p; ent.mxPonto = null;
+          entidades[id] = { ent: ent, trilha: null, historico: [] };
+        }
+      });
+    });
+    Object.keys(entidades).forEach(function (id) {
+      if (vistos[id]) return;
+      T(function () {
+        viewer.entities.remove(entidades[id].ent);
+        if (entidades[id].trilha) viewer.entities.remove(entidades[id].trilha);
+      });
+      delete entidades[id];
+    });
+    /* HUD original lê lat/lon globais: mantém no centro da câmera. */
+    T(function () {
+      var c = viewer.camera.positionCartographic;
+      lat = Cesium.Math.toDegrees(c.latitude);
+      lon = Cesium.Math.toDegrees(c.longitude);
+    });
+  }
+
+  function vigiarFlagsESensor() {
+    if (!viewer) return;
+    var assinatura = T(function () {
+      return JSON.stringify(window.mxFlags || {});
+    }) || "";
+    if (assinatura !== assinaturaFlags) {
+      assinaturaFlags = assinatura;
+      sincronizar(true);
+    }
+    /* Sensor NVG/FLIR/Noir/CRT existente também vale no globo 3D. */
+    T(function () {
+      var filtro = canvasOriginal.style.filter || "";
+      if (box && box.style.filter !== filtro) box.style.filter = filtro;
+    });
+  }
+
+  /* Atualização ao entrar/voltar: ressincroniza na hora. */
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) T(function () { sincronizar(true); });
+  });
+  window.addEventListener("pageshow", function () {
+    T(function () { sincronizar(true); });
+  });
+
+  carregarCesium();
+})();
