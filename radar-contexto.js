@@ -377,7 +377,17 @@
         if (!h) return;
         var box = document.createElement("div");
         box.setAttribute("data-gev-panel", "1");
-        box.className = "row";
+        /* Sem a classe "row" original: ela espremia os três botões em
+           colunas estreitas e o resultado sobrepunha o texto (foto do
+           André, painel Cidade/Recife). Estrutura própria: fileira flex
+           largura total + resultado abaixo, em fluxo normal. */
+        box.style.cssText = "display:flex;flex-direction:column;gap:8px;width:100%;max-width:100%;box-sizing:border-box;margin-top:10px";
+        var btnRow = document.createElement("div");
+        btnRow.setAttribute("data-gev-btnrow", "1");
+        btnRow.style.cssText = "display:flex;flex-wrap:nowrap;gap:8px;width:100%;max-width:100%;box-sizing:border-box";
+        var result = document.createElement("div");
+        result.setAttribute("data-gev-result", "1");
+        result.style.cssText = "width:100%;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere";
         var alvo = point;
         var bTrack = document.createElement("button");
         bTrack.type = "button";
@@ -399,22 +409,26 @@
               gevDistKm(alvo.lat, alvo.lng, b.lat, b.lng);
           }).slice(0, 12);
           var list = document.createElement("div");
-          list.innerHTML = "<p><strong>Contatos até 250 km:</strong> " +
+          list.style.cssText = "display:flex;flex-direction:column;gap:6px;width:100%;max-width:100%;box-sizing:border-box";
+          list.innerHTML = "<p style=\"margin:0;overflow-wrap:anywhere\"><strong>Contatos até 250 km:</strong> " +
             (near.length ? "" : "nenhum nas camadas ativas.") + "</p>";
           near.forEach(function (e) {
             var b = document.createElement("button");
             b.type = "button"; b.className = "wide";
+            b.style.cssText = "width:100%;max-width:100%;min-width:0;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere;text-align:left";
             b.textContent = (e.kind ? e.kind + " • " : "") + (e.name || "Ponto") +
               " — " + Math.round(gevDistKm(alvo.lat, alvo.lng, e.lat, e.lng)) + " km";
             b.onclick = function () { gevTry(function () { openEvent(e); }); };
             list.appendChild(b);
           });
-          box.appendChild(list);
+          result.replaceChildren(list);
         };
         var bWx = document.createElement("button");
         bWx.type = "button"; bWx.textContent = "🌡️ Clima aqui";
         bWx.onclick = function () {
-          bWx.textContent = "🌡️ Consultando…";
+          /* Resultado vai pra área abaixo da fileira: texto longo dentro
+             do botão estourava a largura no celular. */
+          result.textContent = "🌡️ Consultando clima…";
           fetch("https://api.open-meteo.com/v1/forecast?latitude=" + alvo.lat +
             "&longitude=" + alvo.lng +
             "&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code",
@@ -422,13 +436,20 @@
             .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
             .then(function (d) {
               var c = d.current || {};
-              bWx.textContent = "🌡️ " + c.temperature_2m + "°C • umidade " +
+              result.textContent = "🌡️ " + c.temperature_2m + "°C • umidade " +
                 c.relative_humidity_2m + "% • vento " + c.wind_speed_10m +
                 " km/h (Open-Meteo)";
             })
-            .catch(function () { bWx.textContent = "🌡️ Clima indisponível agora"; });
+            .catch(function () { result.textContent = "🌡️ Clima indisponível agora"; });
         };
-        box.appendChild(bTrack); box.appendChild(bNear); box.appendChild(bWx);
+        [bTrack, bNear, bWx].forEach(function (b) {
+          b.style.cssText = "flex:1 1 0;min-width:0;max-width:100%;box-sizing:border-box;" +
+            "font-size:13px;line-height:1.25;padding:10px 4px;white-space:normal;" +
+            "overflow-wrap:anywhere;text-align:center";
+          btnRow.appendChild(b);
+        });
+        box.appendChild(btnRow);
+        box.appendChild(result);
         content.appendChild(box);
       });
     }).observe(content, { childList: true, subtree: false });
