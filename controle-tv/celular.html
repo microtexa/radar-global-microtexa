@@ -1,0 +1,8 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Controle Teste</title>
+<style>body{margin:0;background:#111;color:#fff;font-family:system-ui;text-align:center;padding:16px}button{font-size:26px;padding:20px;margin:6px;border-radius:16px;border:0;background:#222;color:#fff;width:28%}.power{background:#c00;width:92%}</style>
+<h1>📺 Controle Teste</h1><p id="s">Abre tv.html na TV primeiro</p>
+<button class="power" onclick="k('⏻ Ligar/Desligar')">⏻ Ligar/Desligar</button><br>
+<button onclick="k('▲ Cima')">▲</button><br><button onclick="k('◀ Esquerda')">◀</button><button onclick="k('OK')">OK</button><button onclick="k('▶ Direita')">▶</button><br><button onclick="k('▼ Baixo')">▼</button><br>
+<button onclick="k('🔉 Vol -')">Vol -</button><button onclick="k('🔇 Mudo')">🔇</button><button onclick="k('🔊 Vol +')">Vol +</button><br>
+<button onclick="k('⬅ Voltar')">Voltar</button><button onclick="k('🏠 Home')">Home</button><button onclick="k('☰ Menu')">Menu</button>
+<script>async function k(c){s.textContent='Enviando…';let r=await fetch('https://ntfy.sh/microtexa-teste-tv-andre',{method:'POST',body:c});s.textContent=r.ok?'✅ '+c:'❌ Erro'}</script></html>

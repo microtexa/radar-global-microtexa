@@ -1,0 +1,4 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Teste TV</title>
+<style>body{margin:0;background:#0b0d12;color:#fff;font-family:system-ui;text-align:center;padding:40px}h1{font-size:48px}#cmd{font-size:80px;margin:40px}</style>
+<h1>📺 Teste — aguardando celular</h1><div id="cmd">⏳</div><p id="s">Conectando…</p>
+<script>const t='microtexa-teste-tv-andre';const es=new EventSource('https://ntfy.sh/'+t+'/sse');es.onopen=()=>s.textContent='✅ Conectado — aperta no celular';es.onmessage=e=>{try{let d=JSON.parse(e.data);cmd.textContent=d.message;s.textContent=new Date().toLocaleTimeString()}catch{}};es.onerror=()=>s.textContent='Reconectando…'</script></html>
