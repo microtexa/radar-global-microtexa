@@ -3677,3 +3677,110 @@
   }
   tomarBotao();
 })();
+
+/* ===== Comunicador: áudio/microfone dentro do app (2026-12-27) =====
+   Foto do André no APK: ao entrar no Canal Mundial aparecia
+   "Abra em um navegador com áudio habilitado". Causa: o Comunicador
+   roda num iframe srcdoc e o audio() dele (new AudioContext() +
+   await resume()) falhava/travava no WebView do app, caindo no catch
+   que mandava abrir navegador. Correção sem quebrar nada:
+   - destrava o áudio do pai no primeiro toque (gesto do usuário);
+   - garante allow="microphone; autoplay" no iframe do Comunicador;
+   - remenda o srcdoc: AudioContext com fallback webkit/pai, resume
+     com timeout (nunca trava nem derruba a entrada), entrar no canal
+     mesmo se o áudio demorar, play() protegido sem contexto,
+     getUserMedia pai->filho, e mensagens falando do app/permissão
+     (nunca mais "abra em um navegador").
+   Vale app/TV/site/PC (mesmo arquivo). C-Rádio continua fora. */
+(function () {
+  "use strict";
+  if (window.__mxComunicadorAudio) return;
+  window.__mxComunicadorAudio = true;
+  var ehApp = /appassets\.androidplatform\.net/.test(location.hostname) ||
+    /;\s*wv\)/.test(navigator.userAgent || "");
+  window.__mxEhApp = ehApp;
+
+  /* Destrava áudio no gesto (WebView exige gesto p/ AudioContext). */
+  var destravado = false;
+  function destravar() {
+    if (destravado) return;
+    destravado = true;
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      var ctx = window.__mxAudioCtx || (window.__mxAudioCtx = new AC());
+      if (ctx.state === "suspended") ctx.resume().catch(function () {});
+      var buf = ctx.createBuffer(1, 1, 22050);
+      var src = ctx.createBufferSource();
+      src.buffer = buf; src.connect(ctx.destination); src.start(0);
+    } catch (e) {}
+  }
+  ["pointerdown", "touchend", "click", "keydown"].forEach(function (ev) {
+    document.addEventListener(ev, destravar, { capture: true, passive: true });
+  });
+
+  function remendarSrcdoc(html) {
+    if (!html || html.indexOf("Entrar no canal mundial") < 0) return html;
+    var out = html;
+    out = out.split("context=new AudioContext()").join(
+      "context=new (window.AudioContext||window.webkitAudioContext||parent.AudioContext||parent.webkitAudioContext)()");
+    out = out.split("await context.resume()").join(
+      "try{await Promise.race([context.resume(),new Promise(r=>setTimeout(r,900))])}catch{}" +
+      "if(context.state==='suspended'){try{await context.resume()}catch{}}");
+    out = out.split("}catch{note('Abra em um navegador com áudio habilitado.')}").join(
+      "}catch{active=true;cursor=-1;note('Canal aberto. Toque em Testar minha voz e permita o microfone do app.');draw();poll(++seq)}");
+    out = out.split("function play(data){").join(
+      "function play(data){if(!context||!gain)return;");
+    out = out.split("await audio();if(stream?.active)return").join(
+      "try{await audio()}catch{}if(stream?.active)return");
+    out = out.split(
+      "const input=await parent.navigator.mediaDevices.getUserMedia(").join(
+      "const _md=(parent.navigator.mediaDevices&&parent.navigator.mediaDevices.getUserMedia)?parent.navigator.mediaDevices:navigator.mediaDevices;" +
+      "if(!_md||!_md.getUserMedia)throw new Error('microfone-indisponivel');" +
+      "const input=await _md.getUserMedia(");
+    out = out.split(
+      "Não consegui captar áudio. Confira a permissão do microfone.").join(
+      "Não consegui captar áudio. Permita o microfone do Radar nas permissões do app e toque de novo.");
+    return out;
+  }
+  window.__mxRemendarComunicador = remendarSrcdoc;
+
+  function tratarIframe(f) {
+    try {
+      if (!f || f.dataset.mxAudioFix) return;
+      var titulo = f.getAttribute("title") || "";
+      var srcdoc = f.srcdoc || "";
+      var ehComunicador = /Microtexa Rádio|Comunicador/i.test(titulo) ||
+        srcdoc.indexOf("Entrar no canal mundial") >= 0;
+      if (!ehComunicador) return;
+      f.dataset.mxAudioFix = "1";
+      f.setAttribute("allow", "microphone; autoplay");
+      if (srcdoc && srcdoc.indexOf("Abra em um navegador") >= 0) {
+        f.srcdoc = remendarSrcdoc(srcdoc);
+      }
+    } catch (e) {}
+  }
+  function varrer() {
+    document.querySelectorAll("iframe").forEach(tratarIframe);
+  }
+  varrer();
+  try {
+    new MutationObserver(varrer).observe(document.documentElement,
+      { childList: true, subtree: true });
+  } catch (e) {}
+  /* Rede de segurança: se algum aviso antigo aparecer na tela, troca. */
+  setInterval(function () {
+    document.querySelectorAll("iframe").forEach(function (f) {
+      try {
+        var d = f.contentDocument;
+        if (!d || !d.body) return;
+        if ((d.body.textContent || "").indexOf(
+            "Abra em um navegador com áudio habilitado") >= 0) {
+          d.body.innerHTML = d.body.innerHTML.split(
+            "Abra em um navegador com áudio habilitado.").join(
+            "Canal aberto. Toque em Testar minha voz e permita o microfone do app.");
+        }
+      } catch (e) {}
+    });
+  }, 1500);
+})();
