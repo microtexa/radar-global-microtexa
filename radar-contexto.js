@@ -1835,7 +1835,7 @@
       globo.dynamicAtmosphereLighting = false;
       globo.showGroundAtmosphere = false;
       cena.highDynamicRange = false;
-      globo.baseColor = Cesium.Color.fromCssColorString("#14507e");
+      globo.baseColor = Cesium.Color.fromCssColorString("#1d74b8");
       var camadas = viewer.imageryLayers;
       for (var i = 0; i < camadas.length; i++) {
         var camada = camadas.get(i);
@@ -1946,7 +1946,7 @@
     box.id = "mxCesium";
     box.setAttribute("aria-label", "Globo 3D fotorrealista");
     box.style.cssText = "position:absolute;inset:0;width:100%;height:100%;" +
-      "z-index:1;background:#020611";
+      "z-index:1;background:radial-gradient(circle at 50% 42%,#14507e,#07182b 75%)";
     stage.insertBefore(box, canvasOriginal.nextSibling);
 
     viewer = new Cesium.Viewer(box, {
@@ -1973,14 +1973,17 @@
       }
     });
     /* Nomes de cidades/países por cima da foto de satélite. */
-    T(function () {
-      /* TV: UMA camada de imagery só. A camada de nomes Esri por cima
-         dobrava os pedidos de tile e competia com a foto. */
-      if (baixo || EH_TV) return;
-      var nomes = viewer.imageryLayers.addImageryProvider(
-        provedorEsri("Reference/World_Boundaries_and_Places", "Esri"));
-      nomes.alpha = 0.92;
-    });
+    var nomesAdicionados = false;
+    function adicionarNomes() {
+      if (nomesAdicionados || baixo || EH_TV || !viewer) return;
+      nomesAdicionados = true;
+      T(function () {
+        var nomes = viewer.imageryLayers.addImageryProvider(
+          provedorEsri("Reference/World_Boundaries_and_Places", "Esri"));
+        nomes.alpha = 0.92;
+        globoClaro();
+      });
+    }
     /* Imagery direta com cadeia de reserva pelos tiles REAIS:
        TV: Esri(server) -> Esri(services) -> OSM -> CARTO.
        Fora da TV: Esri -> OSM, como antes.
@@ -1990,6 +1993,9 @@
        fonte a cada 20s em vez de ficar azul pra sempre. */
     var errosTile = 0, maxTilesFila = 0;
     var tilesProntos = false;
+    var sucessosTile = 0, pendentesTile = 0;
+    var inicioFonte = Date.now(), inicioImagery = Date.now();
+    var ultimaAtividadeTile = Date.now();
     var proximasFontes = [
       { nome: "esri-services", criar: function () {
           return provedorEsri("World_Imagery",
@@ -2008,7 +2014,9 @@
     function trocarFonte(motivo) {
       if (!viewer || tilesJaProntos() || !proximasFontes.length) return false;
       var proxima = proximasFontes.shift();
-      errosTile = 0; maxTilesFila = 0;
+      errosTile = 0; maxTilesFila = 0; sucessosTile = 0;
+      pendentesTile = 0; inicioFonte = Date.now();
+      ultimaAtividadeTile = Date.now();
       return !!T(function () {
         window.__mxCesiumDiagnostico.imagery =
           proxima.nome + "-reserva-" + motivo;
@@ -2023,8 +2031,8 @@
     function vigiarImagery(provedor) {
       T(function () {
         provedor.errorEvent.addEventListener(function () {
-          errosTile++;
-          if (errosTile > 6) trocarFonte("erro");
+          errosTile++; ultimaAtividadeTile = Date.now();
+          if (errosTile > 6 && sucessosTile === 0) trocarFonte("erro");
         });
       });
       /* Sucesso REAL da base: embrulha requestImage do provedor
@@ -2036,29 +2044,41 @@
         var original = provedor.requestImage;
         provedor.requestImage = function () {
           var resultado;
+          pendentesTile++; ultimaAtividadeTile = Date.now();
           try {
             resultado = original.apply(provedor, arguments);
           } catch (e) {
-            errosTile++;
-            if (errosTile > 6) trocarFonte("erro");
+            pendentesTile--; errosTile++;
+            if (errosTile > 6 && sucessosTile === 0) trocarFonte("erro");
             throw e;
           }
           if (resultado && typeof resultado.then === "function") {
             return resultado.then(function (imagem) {
+              pendentesTile--; ultimaAtividadeTile = Date.now();
               if (imagem) {
-                tilesProntos = true;
-                T(function () {
-                  window.__mxCesiumDiagnostico.tilesBaseProntos = true;
-                });
+                sucessosTile++;
+                if (sucessosTile >= 3) {
+                  tilesProntos = true;
+                  adicionarNomes();
+                  T(function () {
+                    window.__mxCesiumDiagnostico.tilesBaseProntos = true;
+                    window.__mxCesiumDiagnostico.tilesBaseSucessos =
+                      sucessosTile;
+                  });
+                }
               }
               return imagem;
             }, function (erro) {
-              errosTile++;
-              if (errosTile > 6) trocarFonte("erro");
+              pendentesTile--; errosTile++;
+              ultimaAtividadeTile = Date.now();
+              if (errosTile > 6 && sucessosTile === 0) {
+                trocarFonte("erro");
+              }
               throw erro;
             });
           }
-          if (resultado) tilesProntos = true;
+          pendentesTile--;
+          if (resultado) { sucessosTile++; tilesProntos = true; }
           return resultado;
         };
       });
@@ -2067,16 +2087,28 @@
     /* Vigia de tempo em TODAS as plataformas: sem tile real da
        base no prazo, próxima fonte; acabaram as fontes e nada
        pintou, volta o globo canvas original — nunca preto. */
+    /* Foto André 2026-12-27 02:32: globo preto, rede fraca no app.
+       O vigia antigo trocava de fonte a cada 15s e descartava o
+       download em andamento — em rede lenta a foto nunca completava.
+       Agora: só troca sem NENHUM tile e sem atividade recente, com
+       paciência (30s app/site, 35s TV por fonte); havendo tile
+       chegando, espera. Canvas só após 3min sem nenhum tile. */
     (function vigiaTempoImagery() {
       setTimeout(function () {
         if (!viewer || tilesJaProntos()) return;
-        if (proximasFontes.length) {
-          trocarFonte("tempo");
-          vigiaTempoImagery();
-        } else {
-          falhar("imagery-tiles");
+        var agora = Date.now();
+        var semAtividade = agora - ultimaAtividadeTile > 20000;
+        var prazoFonte = agora - inicioFonte > (EH_TV ? 35000 : 30000);
+        if (sucessosTile > 0) { vigiaTempoImagery(); return; }
+        if (prazoFonte && (semAtividade || errosTile >= 3 ||
+            pendentesTile === 0)) {
+          if (proximasFontes.length) trocarFonte("tempo");
+          else if (agora - inicioImagery > 180000) {
+            falhar("imagery-tiles"); return;
+          }
         }
-      }, EH_TV ? 20000 : 15000);
+        vigiaTempoImagery();
+      }, 5000);
     })();
 
     var cena = viewer.scene, globo = cena.globe;
@@ -2097,7 +2129,7 @@
        aparece rápido e nítida o bastante de longe), metade da
        resolução do painel e cache de tiles pequeno. */
     globo.maximumScreenSpaceError = baixo ? 10 :
-      (EH_TV ? 8 : (window.__mxNoApp ? 3 : 2));
+      (EH_TV ? 8 : (window.__mxNoApp ? 4 : 2));
     viewer.resolutionScale = baixo ? 0.4 :
       (EH_TV ? 0.5 : (window.__mxNoApp ? 1 :
         Math.min(window.devicePixelRatio || 1, 1.5)));
@@ -2115,6 +2147,9 @@
       if (EH_TV) {
         globo.preloadAncestors = false;
         globo.preloadSiblings = false;
+      } else {
+        globo.preloadAncestors = true;
+        globo.preloadSiblings = true;
       }
     });
     T(function () {
@@ -2189,11 +2224,11 @@
       setTimeout(function () {
         /* Só cai pro canvas se TODAS as fontes falharem de verdade;
            com reserva restante, a cadeia continua tentando. */
-        if (viewer && !tilesProntos && errosTile > 6 &&
-            !proximasFontes.length) {
+        if (viewer && !tilesProntos && sucessosTile === 0 &&
+            errosTile > 6 && !proximasFontes.length) {
           falhar("imagery-tiles");
         }
-      }, EH_TV ? 90000 : 70000);
+      }, 180000);
     });
     canvasOriginal.style.visibility = "hidden";
     window.__mxCesium = "ativo";
@@ -3728,7 +3763,7 @@
       "try{await Promise.race([context.resume(),new Promise(r=>setTimeout(r,900))])}catch{}" +
       "if(context.state==='suspended'){try{await context.resume()}catch{}}");
     out = out.split("}catch{note('Abra em um navegador com áudio habilitado.')}").join(
-      "}catch{active=true;cursor=-1;note('Canal aberto. Toque em Testar minha voz e permita o microfone do app.');draw();poll(++seq)}");
+      "}catch{active=true;cursor=-1;note('Toque em Entrar no walkie-talkie ao vivo e permita o microfone do app.');draw();poll(++seq)}");
     out = out.split("function play(data){").join(
       "function play(data){if(!context||!gain)return;");
     out = out.split("await audio();if(stream?.active)return").join(
@@ -3738,6 +3773,30 @@
       "const _md=(parent.navigator.mediaDevices&&parent.navigator.mediaDevices.getUserMedia)?parent.navigator.mediaDevices:navigator.mediaDevices;" +
       "if(!_md||!_md.getUserMedia)throw new Error('microfone-indisponivel');" +
       "const input=await _md.getUserMedia(");
+    /* André 2026-12-27: NÃO é gravar teste. Apertar entra direto
+       no walkie-talkie ao vivo: entra no canal (apelido salvo ou
+       "André"), pede permissão do microfone, deixa armado pra
+       segurar e falar / ouvir o canal. Sem gravação separada. */
+    out = out.replace(/\$\('test'\)\.onclick=async\(\)=>\{[\s\S]*?\n\}\nfunction mapAt/,
+      "$('test').textContent='Entrar no walkie-talkie ao vivo';" +
+      "$('test').onclick=async()=>{" +
+      "if(tx||locked||pending)return;" +
+      "try{await audio()}catch{}" +
+      "if(!active){" +
+      "if(!$('nick').value.trim())$('nick').value=" +
+      "(function(){try{return localStorage.getItem('mx-radio-nick')||'André'}catch{return 'André'}})();" +
+      "nick=$('nick').value.trim();" +
+      "try{localStorage.setItem('mx-radio-nick',nick)}catch{}" +
+      "if($('country').value&&nick.indexOf('·')<0)nick=$('country').value+' · '+Array.from(nick).slice(0,17).join('');" +
+      "active=true;cursor=-1;poll(++seq);}" +
+      "note('Walkie-talkie ao vivo: permitindo o microfone…');" +
+      "draw();" +
+      "try{await mic();if(!stream)throw Error();armed=true;cleanup();" +
+      "note('Você está no canal ao vivo. Segure SEGURE PARA FALAR pra transmitir; o que falarem você ouve aqui.');" +
+      "feedback(toggle?'Pronto. Toque para iniciar.':'Pronto. Agora segure para falar.');}" +
+      "catch(e){note('Microfone não permitido. Permita o microfone do Radar nas permissões do app e toque de novo pra entrar no walkie.');}" +
+      "draw();" +
+      "};\nfunction mapAt");
     out = out.split(
       "Não consegui captar áudio. Confira a permissão do microfone.").join(
       "Não consegui captar áudio. Permita o microfone do Radar nas permissões do app e toque de novo.");
@@ -3778,7 +3837,7 @@
             "Abra em um navegador com áudio habilitado") >= 0) {
           d.body.innerHTML = d.body.innerHTML.split(
             "Abra em um navegador com áudio habilitado.").join(
-            "Canal aberto. Toque em Testar minha voz e permita o microfone do app.");
+            "Toque em Entrar no walkie-talkie ao vivo e permita o microfone do app.");
         }
       } catch (e) {}
     });
