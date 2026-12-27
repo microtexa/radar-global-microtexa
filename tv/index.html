@@ -690,7 +690,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,iframe:focus-visib
 if(!CanvasRenderingContext2D.prototype.roundRect)CanvasRenderingContext2D.prototype.roundRect=CanvasRenderingContext2D.prototype.rect
 if(!Array.prototype.at)Array.prototype.at=function(i){return this[i<0?this.length+i:i]}
 </script>
-<header><div class=brand><svg viewBox="0 0 44 44" width="43" fill="none" stroke="#68f2cf" stroke-width="1.6"><circle cx="22" cy="22" r="18"/><ellipse cx="22" cy="22" rx="8" ry="18"/><path d="M5 17h34M5 27h34"/><circle cx="35" cy="10" r="4" fill="#68f2cf"/></svg><div>MICROTEXA<small>RADAR GLOBAL</small></div></div><button id=refreshTop aria-label="Atualizar aplicativo" title="Atualizar aplicativo"><svg viewBox="0 0 24 24" width="25" fill="none" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2"><path d="M20 5v6h-6M4 19v-6h6M20 11A8 8 0 0 0 5 8M4 13a8 8 0 0 0 15 3"/></svg></button><select id=pick aria-label="Escolher um país"><option value="">Explorar países</option></select><button id=worldradio>Rádio</button><button id=dossie>Dossiê</button><button id=monitor>Monitor</button><button id=newsbutton hidden>Eventos</button></header>
+<header><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0"><div class=brand><svg viewBox="0 0 44 44" width="43" fill="none" stroke="#68f2cf" stroke-width="1.6"><circle cx="22" cy="22" r="18"/><ellipse cx="22" cy="22" rx="8" ry="18"/><path d="M5 17h34M5 27h34"/><circle cx="35" cy="10" r="4" fill="#68f2cf"/></svg><div>MICROTEXA<small>RADAR GLOBAL</small></div></div><button id=refreshTop aria-label="Atualizar aplicativo" title="Atualizar aplicativo"><svg viewBox="0 0 24 24" width="25" fill="none" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2"><path d="M20 5v6h-6M4 19v-6h6M20 11A8 8 0 0 0 5 8M4 13a8 8 0 0 0 15 3"/></svg></button><select id=pick aria-label="Escolher um país"><option value="">Explorar países</option></select><button id=worldradio>Rádio</button><button id=dossie>Dossiê</button><button id=monitor>Monitor</button><button id=newsbutton hidden>Eventos</button></header>
 <div id=stage><button id=remote>Modo TV</button><canvas id=space aria-label="Globo terrestre interativo"></canvas><div id=headline><div class=over>Atlas • 01 / Terra</div><h1>Explore o mundo</h1><p>Arraste para girar. Use dois dedos para aproximar.</p></div>
 <button id=layers style="position:absolute;left:10px;bottom:13%;z-index:5;background:#0a2139ee;border:1px solid #66efdc;color:#abfff3;min-height:42px">☷ Camadas</button><div id=zoom><button id=plus aria-label=Aproximar>+</button><button id=minus aria-label=Afastar>−</button><button id=home aria-label="Reiniciar globo">⌖</button><button id=spin aria-label="Pausar ou girar">Ⅱ</button></div><div id=tag></div>
 <div class=foot><div class=legend id=legend></div><button id=listen>◖ Ouvir notícia</button></div></div>
@@ -1423,4 +1423,72 @@ body:not(.opened) .foot:has(.chosenLayers){flex-direction:row;align-items:end;bo
 @media(max-height:490px){#legend.chosenLayers{display:flex;flex-wrap:nowrap;overflow:auto;max-height:60px}#legend.chosenLayers button{flex:none}#stage:has(.chosenLayers) #layers{bottom:74px!important}}
 </style><script>
 $('refreshTop').onclick=()=>{if(apkVoice){$('monitor').click();$('checkUpdates')?.click()}else{location.reload()}}
-</script><script>(function(){var s=document.createElement('script');s.defer=true;s.src='../radar-contexto.js?v='+Date.now();document.head.appendChild(s);})();</script></html>
+</script><script>
+/* Radar TV v27/12 03:25 — André: TV não atualizava e entrar no canal
+   não entrava. Carregador ES5 (navegador da TitanOS): selo visível na
+   hora, contexto sempre sem cache com novas tentativas, e conferência
+   a cada 60s — versão nova recarrega a página furando o cache do HTML. */
+(function(){
+var SELO="Radar TV v27/12 03:25";
+function selo(txt){
+  try{
+    var el=document.getElementById("mxVersaoTV");
+    if(!el){
+      el=document.createElement("div");el.id="mxVersaoTV";
+      el.style.cssText="position:fixed;left:10px;top:10px;z-index:2147483647;"+
+        "background:rgba(6,24,32,.88);color:#7CFFB2;border:1px solid #7CFFB2;"+
+        "border-radius:999px;padding:5px 12px;font:800 14px system-ui,sans-serif;"+
+        "pointer-events:none";
+      (document.body||document.documentElement).appendChild(el);
+    }
+    el.textContent=txt||SELO;
+  }catch(e){}
+}
+selo(SELO+" carregando…");
+var tentativas=0;
+function carregar(){
+  tentativas++;
+  var s=document.createElement("script");
+  s.src="../radar-contexto.js?v="+Date.now();
+  s.onload=function(){selo(SELO);};
+  s.onerror=function(){
+    if(tentativas<3)setTimeout(carregar,2000);
+    else selo(SELO+" sem contexto — recarregue");
+  };
+  document.head.appendChild(s);
+}
+carregar();
+/* Se o contexto não entrou em 10s (cache/rede da TV), tenta de novo. */
+setTimeout(function(){
+  if(!window.__MX_VERSAO&&tentativas<3)carregar();
+  else selo(SELO);
+},10000);
+function conferir(){
+  try{
+    var xhr=new XMLHttpRequest();
+    xhr.open("GET","../radar-contexto.js?v="+Date.now(),true);
+    xhr.onreadystatechange=function(){
+      if(xhr.readyState!==4||xhr.status!==200)return;
+      var m=/VERSAO\s*=\s*"([^"]+)"/.exec(xhr.responseText||"");
+      if(m&&window.__MX_VERSAO&&m[1]!==window.__MX_VERSAO){
+        selo("Atualizando o Radar TV…");
+        setTimeout(function(){
+          try{location.replace(location.pathname+"?v="+Date.now());}
+          catch(e){location.reload();}
+        },700);
+      }
+    };
+    xhr.send();
+  }catch(e){}
+}
+setInterval(conferir,60000);
+try{
+  document.addEventListener("visibilitychange",function(){
+    if(!document.hidden)conferir();
+  });
+  window.addEventListener("pageshow",function(e){
+    if(e&&e.persisted)conferir();
+  });
+}catch(e){}
+})();
+</script></html>
