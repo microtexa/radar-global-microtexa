@@ -3793,12 +3793,12 @@
 
   function remendarSrcdoc(html) {
     if (!html || html.indexOf("Entrar no canal mundial") < 0) return html;
+    if (html.indexOf("__mxWalkiePTT") >= 0) return html;
     var out = html;
     out = out.split("context=new AudioContext()").join(
       "context=new (window.AudioContext||window.webkitAudioContext||parent.AudioContext||parent.webkitAudioContext)()");
     out = out.split("await context.resume()").join(
-      "try{await Promise.race([context.resume(),new Promise(r=>setTimeout(r,900))])}catch{}" +
-      "if(context.state==='suspended'){try{await context.resume()}catch{}}");
+      "try{await Promise.race([context.resume(),new Promise(r=>setTimeout(r,900))])}catch{}");
     out = out.split("}catch{note('Abra em um navegador com áudio habilitado.')}").join(
       "}catch{active=true;cursor=-1;note('Toque em Entrar no walkie-talkie ao vivo e permita o microfone do app.');draw();poll(++seq)}");
     out = out.split("function play(data){").join(
@@ -3832,7 +3832,7 @@
       "note('Você está no canal ao vivo. Segure SEGURE PARA FALAR pra transmitir; o que falarem você ouve aqui.');" +
       "feedback(toggle?'Pronto. Toque para iniciar.':'Pronto. Agora segure para falar.');}" +
       "catch(e){note('Microfone não permitido. Permita o microfone do Radar nas permissões do app e toque de novo pra entrar no walkie.');}" +
-      "draw();" +
+      "draw();setTimeout(()=>{try{ptt.scrollIntoView({block:'center'})}catch{}},300);" +
       "};\nfunction mapAt");
     /* André 2026-12-27: clica walkie e não fica online. Causa:
        servidor do canal (MX_BASE chatgpt.site) responde 503.
@@ -3843,26 +3843,28 @@
     out = out.split("function leaveRoom()").join(
       "const FB='https://radar-microtexa-default-rtdb.firebaseio.com';" +
       "async function fb(met,path,body){const c=new AbortController();const t=setTimeout(()=>c.abort(),4000);try{const r=await fetch(FB+path+'.json',{method:met,headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,signal:c.signal});if(!r.ok)throw Error('fb');return r.json()}finally{clearTimeout(t)}}" +
-      "let fbCursor=0,fbOnline=false;" +
+      "let fbCursor=0,fbOnline=false,fbCount=-1;" +
       "async function apiFb(op,voice,channel){" +
+      "channel='19';" +
       "const agora=Date.now();" +
       "if(op==='leave'){await fb('DELETE','/presenca/'+token).catch(()=>{});return{ok:true}}" +
       "if(op==='stop'){await fb('PATCH','/presenca/'+token,{falando:false,ts:agora}).catch(()=>{});return{ok:true}}" +
       "if(op==='start'){const todos=await fb('GET','/presenca')||{};" +
-      "const ocupado=Object.entries(todos).some(([id,u])=>id!==token&&u&&u.canal===channel&&u.falando&&agora-(u.ts||0)<35000);" +
+      "const ocupado=Object.entries(todos).some(([id,u])=>id!==token&&u&&u.falando&&agora-(u.ts||0)<35000);" +
       "if(ocupado)return{ok:false};" +
       "await fb('PUT','/presenca/'+token,{nome:nick,canal:channel,ts:agora,falando:true});return{ok:true}}" +
       "if(op==='send'){await fb('POST','/radar-canais/canal-'+channel+'-frames',{sender:token,voice,ts:agora});" +
       "await fb('PATCH','/presenca/'+token,{ts:agora,falando:true}).catch(()=>{});return{ok:true}}" +
       "const _par=await Promise.all([fb('PUT','/presenca/'+token,{nome:nick,canal:channel,ts:agora,falando:!!tx}).then(()=>fb('GET','/presenca')),fb('GET','/radar-canais/canal-'+channel+'-frames').catch(()=>({}))]);" +
       "const todos=_par[0]||{};const _fr=_par[1]||{};" +
-      "const users=Object.entries(todos).filter(([id,u])=>u&&u.canal===channel&&agora-(u.ts||0)<20000)" +
-      ".map(([id,u])=>({id,name:u.nome||'Sem nome',room:channel,me:id===token,tx:!!u.falando,talking:!!u.falando}));" +
+      "const users=Object.entries(todos).filter(([id,u])=>u&&agora-(u.ts||0)<45000)" +
+      ".map(([id,u])=>({id,name:u.nome||'Sem nome',room:'19',me:id===token,tx:!!u.falando,talking:!!u.falando}));" +
+      "if(!users.some(u=>u.me))users.unshift({id:token,name:nick||'Você',room:'19',me:true,tx:!!tx,talking:!!tx});" +
       "if(!fbCursor)fbCursor=agora;" +
 "let frames=[];try{const fr=_fr;" +
       "frames=Object.values(fr).filter(f=>f&&f.sender!==token&&f.ts>fbCursor&&agora-f.ts<60000)" +
       ".sort((a,b)=>a.ts-b.ts);if(frames.length)fbCursor=Math.max(fbCursor,...frames.map(f=>f.ts));}catch{}" +
-      "if(!fbOnline){fbOnline=true;note('Online no canal '+channel+' • '+users.length+' pessoa(s) aqui. Segure SEGURE PARA FALAR.');}" +
+      "if(users.length!==fbCount){fbCount=users.length;fbOnline=true;note('🟢 Online no canal 19 mundial • '+users.length+' online: '+users.map(u=>u.name+(u.me?' (você)':'')).join(', ')+'. Segure SEGURE PARA FALAR.');}" +
       "return{ok:true,users,frames,cursor};" +
       "}" +
       "let primarioMortoAte=0;" +
@@ -3875,6 +3877,75 @@
     out = out.split(
       "Não consegui captar áudio. Confira a permissão do microfone.").join(
       "Não consegui captar áudio. Permita o microfone do Radar nas permissões do app e toque de novo.");
+    /* André 2026-12-27 (urgente): entrou e NÃO aparece botão de
+       falar, quantidade online não aparece. Causas no srcdoc:
+       lista SCAN empurrava o PTT pra fora da tela no celular,
+       PTT nascia disabled sem connected, count era "— online"
+       e poll falhando apagava users. Correção:
+       - PTT grande verde 100% sempre visível após entrar;
+       - lista fica no dock (não empurra o botão);
+       - entrar já arma o microfone e rola até o PTT;
+       - count mostra 1 (você) na hora e 2, 3... com a lista;
+       - canal 19 mundial: país é só apelido, todos se ouvem. */
+    out = out.replace("<script>(()=>{",
+      "<script>(()=>{window.__mxWalkiePTT=1;");
+    out = out.replace("</style>",
+      "#ptt{width:190px!important;height:190px!important;min-height:190px!important;" +
+      "font-size:20px!important;background:radial-gradient(circle at 35% 30%,#22c55e,#15803d 70%)!important;" +
+      "color:#fff!important;border:4px solid #7CFFB2!important;" +
+      "border-radius:50%!important;display:flex!important;" +
+      "box-shadow:0 10px 30px rgba(0,0,0,.55),inset 0 -8px 18px rgba(0,0,0,.35)!important;" +
+      "flex-direction:column;align-items:center;justify-content:center;" +
+      "gap:6px;margin:14px auto!important;touch-action:none!important;" +
+      "opacity:1!important}" +
+      "#ptt:disabled{opacity:.9!important}" +
+      "#ptt.tx{background:radial-gradient(circle at 35% 30%,#ef4444,#b91c1c 70%)!important}" +
+      "#controls:not([hidden]){display:block!important}" +
+      "#count{font-size:16px!important;color:#7CFFB2!important;font-weight:800}" +
+      "</style>");
+    out = out.split("try{await audio();try{localStorage.setItem('mx-radio-nick',nick)}catch{}").join(
+      "try{audio().catch(()=>{});try{localStorage.setItem('mx-radio-nick',nick)}catch{}");
+    out = out.split(
+      "const target=active&&matchMedia('(max-width:700px)').matches?$('screenList'):$('dock')").join(
+      "const target=$('dock')");
+    out = out.split("const here=users.filter(u=>u.room===room)").join(
+      "const here=users");
+    out = out.split(
+      "$('count').textContent=connected?here.length+' online':'— online'").join(
+      "$('count').textContent=active?Math.max(1,here.length)+' online':connected?here.length+' online':'— online'");
+    out = out.split(
+      "ptt.disabled=preparing||!connected||testing||locked||(!tx&&!pending&&!!speaker)").join(
+      "ptt.disabled=preparing||testing||locked||(!tx&&!pending&&!!speaker)");
+    out = out.split("if(connected)for(const u of here){").join(
+      "for(const u of (here.length?here:(active?[{name:nick||'Você',me:true,tx:false}]:[]))){");
+    out = out.split(
+      "if(!Array.isArray(data.users)||!data.users.some(u=>u.me))throw Error()").join(
+      "if(!Array.isArray(data.users))data.users=[];" +
+      "if(!data.users.some(u=>u.me))data.users.unshift({id:token,name:nick,room:room,me:true,tx:false})");
+    out = out.split("for(const f of data.frames)").join(
+      "for(const f of (data.frames||[]))");
+    out = out.split(
+      "}catch{if(id!==seq)return;connected=false;users=[];release();note('Conexão interrompida. Tentando novamente…')}").join(
+      "}catch{if(id!==seq)return;" +
+      "if(!users.length)users=[{id:token,name:nick,room:room,me:true,tx:false}];" +
+      "connected=true;note('Reconectando… você continua online no canal 19 mundial. '+" +
+      "Math.max(1,users.length)+' online. Segure SEGURE PARA FALAR.')}");
+    out = out.split(
+      "active=true;cursor=-1;note('');draw();poll(++seq)").join(
+      "active=true;cursor=-1;note('Você entrou no canal 19 mundial. 1 online: você.');" +
+      "draw();poll(++seq);" +
+      "setTimeout(()=>{try{ptt.scrollIntoView({block:'center'})}catch{}},300);prepare()");
+    out = out.split(
+      "if(pressed||!connected||locked||testing||pending||tx||preparing)return").join(
+      "if(pressed||locked||testing||pending||tx||preparing)return");
+    out = out.split("await mic();if(!pressed||id!==seq||!connected){").join(
+      "await mic();if(!pressed||id!==seq){");
+    out = out.split(
+      "ptt.onpointerdown=e=>{if(!e.isPrimary||e.button!==0||toggle||!armed)return;try{ptt.setPointerCapture(e.pointerId)}catch{}press()}").join(
+      "ptt.onpointerdown=e=>{if(!e.isPrimary||e.button!==0||toggle)return;" +
+      "if(!armed){prepare();return}" +
+      "try{ptt.setPointerCapture(e.pointerId)}catch{}press()}");
+    if (out.indexOf("__mxWalkiePTT") < 0) out += "<!--__mxWalkiePTT-->";
     return out;
   }
   window.__mxRemendarComunicador = remendarSrcdoc;
@@ -3887,11 +3958,14 @@
       var ehComunicador = /Microtexa Rádio|Comunicador/i.test(titulo) ||
         srcdoc.indexOf("Entrar no canal mundial") >= 0;
       if (!ehComunicador) return;
-      f.dataset.mxAudioFix = "1";
       f.setAttribute("allow", "microphone; autoplay");
-      if (srcdoc && srcdoc.indexOf("Abra em um navegador") >= 0) {
-        f.srcdoc = remendarSrcdoc(srcdoc);
+      if (!srcdoc) return; /* srcdoc ainda nao chegou: nao marcar */
+      if (srcdoc.indexOf("__mxWalkiePTT") >= 0) {
+        f.dataset.mxAudioFix = "1";
+        return;
       }
+      f.dataset.mxAudioFix = "1";
+      f.srcdoc = remendarSrcdoc(srcdoc);
     } catch (e) {}
   }
   function varrer() {
@@ -3930,7 +4004,7 @@
   try {
     if (window.__mxConvidarAtualiza) return;
     window.__mxConvidarAtualiza = true;
-    var VERSAO = "2026-12-27.0305-convidar";
+    var VERSAO = "2026-12-27.0312-walkie-redondo";
     window.__MX_VERSAO = VERSAO;
     var LINK = "https://microtexa.github.io/radar-global-microtexa/";
     var TEXTO = "Radar Global Microtexa: TVs, rádios, câmeras públicas e walkie-talkie do mundo todo. Entra aí: " + LINK;
@@ -3980,7 +4054,45 @@
       }
     }
 
-    function convidar() {
+    function mostrarLink() {
+      try {
+        var old = document.getElementById("mxConvite");
+        if (old) old.remove();
+        var box = document.createElement("div");
+        box.id = "mxConvite";
+        box.style.cssText = "position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);" +
+          "z-index:100000;background:#0b1c26;color:#eafff2;width:min(92vw,430px);" +
+          "border:2px solid #7CFFB2;border-radius:18px;padding:18px;" +
+          "font:600 15px system-ui,sans-serif;box-shadow:0 18px 50px rgba(0,0,0,.7)";
+        box.innerHTML = "<div style='font-size:18px;margin-bottom:8px'>Convidar pro Radar 🌍</div>" +
+          "<div style='font-weight:400;color:#bfe9d2;margin-bottom:10px'>Copia o link e manda pra pessoa entrar no canal 19 mundial:</div>";
+        var inp = document.createElement("input");
+        inp.readOnly = true;
+        inp.value = LINK;
+        inp.style.cssText = "width:100%;box-sizing:border-box;padding:12px;border-radius:10px;" +
+          "border:1px solid #7CFFB2;background:#06141d;color:#7CFFB2;font:700 14px monospace";
+        inp.onclick = function () { inp.select(); };
+        box.appendChild(inp);
+        var row = document.createElement("div");
+        row.style.cssText = "display:flex;gap:10px;margin-top:14px";
+        function botao(txt, fn, cor) {
+          var b = document.createElement("button");
+          b.textContent = txt;
+          b.style.cssText = "flex:1;padding:13px;border-radius:12px;border:0;cursor:pointer;" +
+            "font:800 15px system-ui,sans-serif;background:" + cor + ";color:#06251a";
+          b.onclick = fn;
+          row.appendChild(b);
+          return b;
+        }
+        botao("Copiar link", function () { inp.select(); copiar(); }, "#7CFFB2");
+        botao("Compartilhar", function () { compartilhar(); }, "#ffd166");
+        botao("Fechar", function () { box.remove(); }, "#cbd5e1");
+        box.appendChild(row);
+        (document.body || document.documentElement).appendChild(box);
+        inp.focus(); inp.select();
+      } catch (e) { aviso(LINK); }
+    }
+    function compartilhar() {
       try {
         if (navigator.share) {
           navigator.share({ title: "Radar Global Microtexa", text: TEXTO, url: LINK })
@@ -3994,6 +4106,7 @@
       } catch (e) {}
       copiar();
     }
+    function convidar() { mostrarLink(); }
     window.__mxConvidar = convidar;
 
     function ehConvidar(el) {
@@ -4036,7 +4149,7 @@
         if (document.getElementById("mxVersao")) return;
         var el = document.createElement("div");
         el.id = "mxVersao";
-        el.textContent = "Radar v27/12 03:05";
+        el.textContent = "Radar v27/12 03:12";
         el.title = VERSAO;
         el.style.cssText = "position:fixed;left:8px;bottom:8px;z-index:99998;" +
           "background:rgba(6,24,32,.75);color:#9fd8ff;border-radius:999px;" +
