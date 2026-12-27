@@ -3797,6 +3797,42 @@
       "catch(e){note('Microfone não permitido. Permita o microfone do Radar nas permissões do app e toque de novo pra entrar no walkie.');}" +
       "draw();" +
       "};\nfunction mapAt");
+    /* André 2026-12-27: clica walkie e não fica online. Causa:
+       servidor do canal (MX_BASE chatgpt.site) responde 503.
+       Fallback Firebase do Radar: presença online visível +
+       voz por frames em radar-canais. Primário volta, usa ele. */
+    out = out.split("async function api(op,voice,channel=room){").join(
+      "async function apiPrimario(op,voice,channel=room){");
+    out = out.split("function leaveRoom()").join(
+      "const FB='https://radar-microtexa-default-rtdb.firebaseio.com';" +
+      "async function fb(met,path,body){const r=await fetch(FB+path+'.json',{method:met,headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});if(!r.ok)throw Error('fb');return r.json()}" +
+      "let fbCursor=0,fbOnline=false;" +
+      "async function apiFb(op,voice,channel){" +
+      "const agora=Date.now();" +
+      "if(op==='leave'){await fb('DELETE','/presenca/'+token).catch(()=>{});return{ok:true}}" +
+      "if(op==='stop'){await fb('PATCH','/presenca/'+token,{falando:false,ts:agora}).catch(()=>{});return{ok:true}}" +
+      "if(op==='start'){const todos=await fb('GET','/presenca')||{};" +
+      "const ocupado=Object.entries(todos).some(([id,u])=>id!==token&&u&&u.canal===channel&&u.falando&&agora-(u.ts||0)<35000);" +
+      "if(ocupado)return{ok:false};" +
+      "await fb('PUT','/presenca/'+token,{nome:nick,canal:channel,ts:agora,falando:true});return{ok:true}}" +
+      "if(op==='send'){await fb('POST','/radar-canais/canal-'+channel+'-frames',{sender:token,voice,ts:agora});" +
+      "await fb('PATCH','/presenca/'+token,{ts:agora,falando:true}).catch(()=>{});return{ok:true}}" +
+      "await fb('PUT','/presenca/'+token,{nome:nick,canal:channel,ts:agora,falando:!!tx});" +
+      "const todos=await fb('GET','/presenca')||{};" +
+      "const users=Object.entries(todos).filter(([id,u])=>u&&u.canal===channel&&agora-(u.ts||0)<20000)" +
+      ".map(([id,u])=>({id,name:u.nome||'Sem nome',room:channel,me:id===token,talking:!!u.falando}));" +
+      "if(!fbCursor)fbCursor=agora;" +
+      "let frames=[];try{const fr=await fb('GET','/radar-canais/canal-'+channel+'-frames')||{};" +
+      "frames=Object.values(fr).filter(f=>f&&f.sender!==token&&f.ts>fbCursor&&agora-f.ts<60000)" +
+      ".sort((a,b)=>a.ts-b.ts);if(frames.length)fbCursor=Math.max(fbCursor,...frames.map(f=>f.ts));}catch{}" +
+      "if(!fbOnline){fbOnline=true;note('Online no canal '+channel+' • '+users.length+' pessoa(s) aqui. Segure SEGURE PARA FALAR.');}" +
+      "return{ok:true,users,frames,cursor};" +
+      "}" +
+      "async function api(op,voice,channel=room){" +
+      "try{return await Promise.race([apiPrimario(op,voice,channel)," +
+      "new Promise((_,rej)=>setTimeout(()=>rej(Error('lento')),7000))])}" +
+      "catch(e){return apiFb(op,voice,channel)}}" +
+      "function leaveRoom()");
     out = out.split(
       "Não consegui captar áudio. Confira a permissão do microfone.").join(
       "Não consegui captar áudio. Permita o microfone do Radar nas permissões do app e toque de novo.");
