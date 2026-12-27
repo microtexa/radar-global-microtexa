@@ -1570,6 +1570,7 @@
   function ehTV(url, ua, largura, altura) {
     var u = String(url || ""), agente = String(ua || "");
     if (/[?&]tv=1(?:&|#|$)/i.test(u)) return true;
+    if (/\/tv\/(index\.html)?([?#]|$)/i.test(u)) return true; /* André 2026-12-27: abriu /tv/ = TV, perfil leve sempre */
     if (/TitanOS\/|WhaleTV\/|SmartTvA\/|HbbTV|SmartTV|NetTV|Philips.*TV|TV.*Philips/i
         .test(agente)) return true;
     return /microtexa\.github\.io/i.test(u) &&
@@ -3945,6 +3946,32 @@
       "ptt.onpointerdown=e=>{if(!e.isPrimary||e.button!==0||toggle)return;" +
       "if(!armed){prepare();return}" +
       "try{ptt.setPointerCapture(e.pointerId)}catch{}press()}");
+
+    /* André 2026-12-27: entrar no canal NÃO estava entrando (TV/app).
+       Causas: apelido vazio + required travava o submit (na TV digitar
+       é ruim), joining preso se o áudio pendurava, prepare() pedindo
+       microfone deixava preparing=true e o botão redondo disabled
+       "AGUARDE", e o link ficava "CONECTANDO". Correção: apelido
+       padrão André, entrar instantâneo sem esperar áudio/microfone,
+       botão redondo sempre clicável, contagem/link online na hora. */
+    out = out.split("maxlength=22 required").join("maxlength=22");
+    out = out.split("try{$('nick').value=localStorage.getItem('mx-radio-nick')||''}catch{}").join(
+      "try{$('nick').value=localStorage.getItem('mx-radio-nick')||'André'}catch{$('nick').value='André'}");
+    out = out.split(
+      "if(testing||joining)return;nick=$('nick').value.trim();if(!nick)return note('Digite um apelido.')").join(
+      "if(testing)return;joining=false;nick=$('nick').value.trim()||'André';$('nick').value=nick");
+    out = out.split(
+      "try{await audio()}catch{}if(stream?.active)return").join(
+      "try{await Promise.race([audio(),new Promise(r=>setTimeout(r,900))])}catch{}if(stream&&stream.active)return");
+    out = out.split(
+      "ptt.disabled=preparing||testing||locked||(!tx&&!pending&&!!speaker)").join(
+      "ptt.disabled=testing||locked||(!tx&&!pending&&!!speaker)");
+    out = out.split(
+      "try{await mic();if(!stream)throw Error();armed=true;").join(
+      "try{await Promise.race([mic(),new Promise((_,rej)=>setTimeout(()=>rej(Error('mic-lento')),5000))]);if(!stream)throw Error();armed=true;");
+    out = out.split(
+      "$('link').textContent=connected?'● CONECTADO':active?'◌ CONECTANDO':'○ FORA DO AR'").join(
+      "$('link').textContent=active?'● ONLINE NO CANAL 19':connected?'● CONECTADO':'○ FORA DO AR'");
     if (out.indexOf("__mxWalkiePTT") < 0) out += "<!--__mxWalkiePTT-->";
     return out;
   }
@@ -3974,8 +4001,13 @@
   varrer();
   try {
     new MutationObserver(varrer).observe(document.documentElement,
-      { childList: true, subtree: true });
+      { childList: true, subtree: true, attributes: true,
+        attributeFilter: ["srcdoc", "title"] });
   } catch (e) {}
+  /* André 2026-12-27: iframe criado vazio e srcdoc posto depois não
+     gera childList no pai — sem varredura periódica o Comunicador
+     ficava sem remendo (entrar travado). Varrer sempre. */
+  setInterval(varrer, 800);
   /* Rede de segurança: se algum aviso antigo aparecer na tela, troca. */
   setInterval(function () {
     document.querySelectorAll("iframe").forEach(function (f) {
@@ -4004,7 +4036,7 @@
   try {
     if (window.__mxConvidarAtualiza) return;
     window.__mxConvidarAtualiza = true;
-    var VERSAO = "2026-12-27.0312-walkie-redondo";
+    var VERSAO = "2026-12-27.0325-tv-entrar";
     window.__MX_VERSAO = VERSAO;
     var LINK = "https://microtexa.github.io/radar-global-microtexa/";
     var TEXTO = "Radar Global Microtexa: TVs, rádios, câmeras públicas e walkie-talkie do mundo todo. Entra aí: " + LINK;
@@ -4146,14 +4178,16 @@
     /* Versão visível (cantinho, sem atrapalhar) */
     function selo() {
       try {
-        if (document.getElementById("mxVersao")) return;
+        var ja = document.getElementById("mxVersao");
+        if (ja) { ja.textContent = "Radar v27/12 03:25"; return; }
         var el = document.createElement("div");
         el.id = "mxVersao";
-        el.textContent = "Radar v27/12 03:12";
+        el.textContent = "Radar v27/12 03:25";
         el.title = VERSAO;
-        el.style.cssText = "position:fixed;left:8px;bottom:8px;z-index:99998;" +
-          "background:rgba(6,24,32,.75);color:#9fd8ff;border-radius:999px;" +
-          "padding:3px 9px;font:600 11px system-ui,sans-serif;pointer-events:none";
+        el.style.cssText = "position:fixed;left:10px;top:10px;z-index:2147483647;" +
+          "background:rgba(6,24,32,.88);color:#7CFFB2;border:1px solid #7CFFB2;" +
+          "border-radius:999px;padding:5px 12px;" +
+          "font:800 14px system-ui,sans-serif;pointer-events:none";
         (document.body || document.documentElement).appendChild(el);
       } catch (e) {}
     }
@@ -4161,7 +4195,12 @@
     setInterval(selo, 2000);
 
     /* Atualização forçada: versão nova no Pages entra sozinha. */
-    setTimeout(function () {
+    var conferindo = false;
+    function conferirVersao() {
+      if (conferindo) return;
+      conferindo = true;
+      setTimeout(function () { conferindo = false; }, 15000);
+
       try {
         fetch(LINK + "radar-contexto.js?v=" + Date.now(), { cache: "no-store" })
           .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
@@ -4178,7 +4217,13 @@
             } catch (e) {}
             aviso("Atualizando o Radar… ⟳");
             var recarregar = function () {
-              setTimeout(function () { try { location.reload(); } catch (e) {} }, 700);
+              setTimeout(function () {
+                try {
+                  if (/github\.io$/.test(location.hostname)) {
+                    location.replace(location.pathname + "?v=" + Date.now());
+                  } else location.reload();
+                } catch (e) { try { location.reload(); } catch (e2) {} }
+              }, 700);
             };
             try {
               if (window.caches && caches.keys) {
@@ -4190,6 +4235,17 @@
           })
           .catch(function () {});
       } catch (e) {}
-    }, 3000);
+    }
+    /* André 2026-12-27: TV aberta/resumida sem recarregar nunca pegava
+       versão nova. Conferir ao abrir, a cada 60s e ao voltar pra tela. */
+    setTimeout(conferirVersao, 3000);
+    setInterval(conferirVersao, 60000);
+    try {
+      document.addEventListener("visibilitychange", function () {
+        if (!document.hidden) conferirVersao();
+      });
+      window.addEventListener("pageshow", conferirVersao);
+      window.addEventListener("focus", conferirVersao);
+    } catch (e) {}
   } catch (e) {}
 })();
