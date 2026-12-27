@@ -3918,3 +3918,165 @@
     });
   }, 1500);
 })();
+
+/* Convidar funciona + atualização forçada (2026-12-27, pedido do André:
+   "botão convidar não funciona e está do mesmo jeito não atualizou nada").
+   - Convidar: compartilha (navigator.share) ou copia o link, com aviso.
+   - Versão visível na tela pra conferir se atualizou.
+   - Ao abrir, confere o radar-contexto.js novo no Pages (sem cache);
+     se mudou, guarda em mxContexto, limpa CacheStorage e recarrega 1x. */
+(function () {
+  "use strict";
+  try {
+    if (window.__mxConvidarAtualiza) return;
+    window.__mxConvidarAtualiza = true;
+    var VERSAO = "2026-12-27.0305-convidar";
+    window.__MX_VERSAO = VERSAO;
+    var LINK = "https://microtexa.github.io/radar-global-microtexa/";
+    var TEXTO = "Radar Global Microtexa: TVs, rádios, câmeras públicas e walkie-talkie do mundo todo. Entra aí: " + LINK;
+
+    function aviso(msg) {
+      try {
+        var el = document.getElementById("mxAviso");
+        if (!el) {
+          el = document.createElement("div");
+          el.id = "mxAviso";
+          el.style.cssText = "position:fixed;left:50%;bottom:84px;transform:translateX(-50%);" +
+            "z-index:99999;background:rgba(6,24,32,.95);color:#7CFFB2;" +
+            "border:1px solid rgba(124,255,178,.6);border-radius:999px;" +
+            "padding:10px 18px;font:700 14px system-ui,sans-serif;" +
+            "box-shadow:0 4px 16px rgba(0,0,0,.5);pointer-events:none;text-align:center";
+          (document.body || document.documentElement).appendChild(el);
+        }
+        el.textContent = msg;
+        el.style.display = "block";
+        clearTimeout(el._t);
+        el._t = setTimeout(function () { el.style.display = "none"; }, 3500);
+      } catch (e) {}
+    }
+    window.__mxAviso = aviso;
+
+    function copiar() {
+      function ok() { aviso("Link copiado! Cola onde quiser 📋"); }
+      function falhou() { aviso(LINK); }
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(TEXTO).then(ok, function () { copiarAntigo(); });
+          return;
+        }
+      } catch (e) {}
+      copiarAntigo();
+      function copiarAntigo() {
+        try {
+          var ta = document.createElement("textarea");
+          ta.value = TEXTO;
+          ta.style.cssText = "position:fixed;opacity:0";
+          document.body.appendChild(ta);
+          ta.focus(); ta.select();
+          var feito = document.execCommand && document.execCommand("copy");
+          ta.remove();
+          if (feito) ok(); else falhou();
+        } catch (e) { falhou(); }
+      }
+    }
+
+    function convidar() {
+      try {
+        if (navigator.share) {
+          navigator.share({ title: "Radar Global Microtexa", text: TEXTO, url: LINK })
+            .then(function () { aviso("Convite enviado! 🌍"); })
+            .catch(function (e) {
+              if (e && e.name === "AbortError") return;
+              copiar();
+            });
+          return;
+        }
+      } catch (e) {}
+      copiar();
+    }
+    window.__mxConvidar = convidar;
+
+    function ehConvidar(el) {
+      try {
+        var t = (el && (el.textContent || el.value || "")) || "";
+        return /^\s*Convidar\b/i.test(t.trim());
+      } catch (e) { return false; }
+    }
+    function ligar(doc) {
+      try {
+        if (!doc || doc.__mxConvidarLigado) return;
+        doc.__mxConvidarLigado = true;
+        doc.addEventListener("click", function (ev) {
+          var el = ev.target;
+          for (var i = 0; el && i < 5; i++) {
+            if (ehConvidar(el)) {
+              ev.preventDefault();
+              ev.stopPropagation();
+              convidar();
+              return;
+            }
+            el = el.parentElement;
+          }
+        }, true);
+      } catch (e) {}
+    }
+    ligar(document);
+    setInterval(function () {
+      ligar(document);
+      try {
+        document.querySelectorAll("iframe").forEach(function (f) {
+          try { if (f.contentDocument) ligar(f.contentDocument); } catch (e) {}
+        });
+      } catch (e) {}
+    }, 1500);
+
+    /* Versão visível (cantinho, sem atrapalhar) */
+    function selo() {
+      try {
+        if (document.getElementById("mxVersao")) return;
+        var el = document.createElement("div");
+        el.id = "mxVersao";
+        el.textContent = "Radar v27/12 03:05";
+        el.title = VERSAO;
+        el.style.cssText = "position:fixed;left:8px;bottom:8px;z-index:99998;" +
+          "background:rgba(6,24,32,.75);color:#9fd8ff;border-radius:999px;" +
+          "padding:3px 9px;font:600 11px system-ui,sans-serif;pointer-events:none";
+        (document.body || document.documentElement).appendChild(el);
+      } catch (e) {}
+    }
+    selo();
+    setInterval(selo, 2000);
+
+    /* Atualização forçada: versão nova no Pages entra sozinha. */
+    setTimeout(function () {
+      try {
+        fetch(LINK + "radar-contexto.js?v=" + Date.now(), { cache: "no-store" })
+          .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+          .then(function (txt) {
+            var m = txt && txt.match(/__MX_VERSAO\s*=\s*VERSAO|VERSAO\s*=\s*"([^"]+)"/);
+            var nova = m && m[1];
+            if (!txt || txt.length < 1000 || !nova || nova === VERSAO) return;
+            var ja = null;
+            try { ja = sessionStorage.getItem("mxAutoUpdate"); } catch (e) {}
+            if (ja === nova) return;
+            try {
+              sessionStorage.setItem("mxAutoUpdate", nova);
+              localStorage.setItem("mxContexto", txt);
+            } catch (e) {}
+            aviso("Atualizando o Radar… ⟳");
+            var recarregar = function () {
+              setTimeout(function () { try { location.reload(); } catch (e) {} }, 700);
+            };
+            try {
+              if (window.caches && caches.keys) {
+                caches.keys().then(function (ks) {
+                  return Promise.all(ks.map(function (k) { return caches.delete(k); }));
+                }).then(recarregar, recarregar);
+              } else recarregar();
+            } catch (e) { recarregar(); }
+          })
+          .catch(function () {});
+      } catch (e) {}
+    }, 3000);
+  } catch (e) {}
+})();
