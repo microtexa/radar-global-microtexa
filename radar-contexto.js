@@ -4059,7 +4059,7 @@
   try {
     if (window.__mxConvidarAtualiza) return;
     window.__mxConvidarAtualiza = true;
-    var VERSAO = "2026-12-28.0855-meu-dia-walktok";
+    var VERSAO = "2026-12-28.0900-unificado";
     window.__MX_VERSAO = VERSAO;
     var LINK = "https://microtexa.github.io/radar-global-microtexa/";
     var TEXTO = "Radar Global Microtexa: TVs, rádios, câmeras públicas e walkie-talkie do mundo todo. Entra aí: " + LINK;
@@ -4202,10 +4202,10 @@
     function selo() {
       try {
         var ja = document.getElementById("mxVersao");
-        if (ja) { ja.textContent = "Radar v28/12 Meu Dia + Walktok"; return; }
+        if (ja) { ja.textContent = "Radar v28/12 Unificado"; return; }
         var el = document.createElement("div");
         el.id = "mxVersao";
-        el.textContent = "Radar v28/12 Meu Dia + Walktok";
+        el.textContent = "Radar v28/12 Unificado";
         el.title = VERSAO;
         el.style.cssText = "position:fixed;left:10px;top:10px;z-index:2147483647;" +
           "background:rgba(6,24,32,.88);color:#7CFFB2;border:1px solid #7CFFB2;" +
@@ -4312,9 +4312,24 @@
       "#mxDia input{background:#02141f;color:#fff;border:1px solid #2e7d5b;border-radius:10px;" +
       "padding:10px;font-size:16px;max-width:100%}" +
       "#mxDia li{margin:6px 0}#mxDia .mini{font-size:13px;color:#bfe9d2}" +
-      "#mxDiaBtn{position:fixed;left:10px;bottom:10px;z-index:2147483001;background:#b8860b;" +
-      "color:#fff;border:0;border-radius:999px;padding:12px 18px;" +
-      "font:800 16px system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.5)}";
+      "#mxDiaBtn{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:2147483001;" +
+      "background:linear-gradient(135deg,#0a5c36,#b8860b);color:#fff;border:1px solid rgba(255,228,94,.8);" +
+      "border-radius:999px;padding:13px 26px;font:800 17px system-ui,sans-serif;cursor:pointer;" +
+      "box-shadow:0 8px 28px rgba(0,0,0,.55);letter-spacing:.02em}" +
+      "#mxSplash{position:fixed;inset:0;z-index:2147483002;display:flex;align-items:center;justify-content:center;" +
+      "background:radial-gradient(ellipse at 50% 30%,#0b3d5c 0%,#04121c 55%,#02140c 100%);color:#eafff2;" +
+      "font-family:system-ui,sans-serif;text-align:center;padding:24px;transition:opacity .6s}" +
+      "#mxSplash .cx{max-width:720px}" +
+      "#mxSplash .logo{font-size:15px;font-weight:900;letter-spacing:.35em;color:#7cffb2}" +
+      "#mxSplash .saud{font-size:clamp(30px,6vw,52px);font-weight:900;margin:14px 0 4px}" +
+      "#mxSplash .data{color:#9fe8c0;font-weight:700;margin-bottom:26px}" +
+      "#mxSplash .cat{color:#ffe45e;font-weight:800;letter-spacing:.08em}" +
+      "#mxSplash .frase{font-size:clamp(24px,4.6vw,38px);font-weight:800;line-height:1.4;margin:12px 0}" +
+      "#mxSplash .fonte{color:#bfe9d2}" +
+      "#mxSplash button{margin-top:30px;background:linear-gradient(135deg,#0a5c36,#b8860b);color:#fff;" +
+      "border:1px solid rgba(255,228,94,.8);border-radius:999px;padding:15px 34px;" +
+      "font:800 18px system-ui,sans-serif;cursor:pointer;box-shadow:0 8px 28px rgba(0,0,0,.55)}" +
+      "#mxSplash button:focus{outline:3px solid #ffe45e}";
     (document.head || document.documentElement).appendChild(css);
 
     function el(tag, cls, txt) {
@@ -4613,11 +4628,42 @@
       if (e.key === "Escape" && tela.style.display !== "none") fechar();
     });
 
+    /* Abertura (André 28/12): Palavra do Dia bonita, depois entra no
+       app sozinho. Meu Dia NÃO abre direto: fica no botão embaixo. */
     function montar() {
+      tela.style.display = "none";
+      btn.style.display = "block";
       (document.body || document.documentElement).appendChild(tela);
       (document.body || document.documentElement).appendChild(btn);
-      var semDia = /[?&]meudia=0/.test(location.search);
-      if (semDia) fechar(); else setTimeout(function () { abrir.focus(); }, 400);
+      if (/[?&](splash=0|meudia=0)/.test(location.search)) return;
+      var sp = el("div"); sp.id = "mxSplash";
+      var scx = el("div", "cx");
+      scx.appendChild(el("div", "logo", "RADAR GLOBAL MICROTEXA"));
+      scx.appendChild(el("div", "saud", saudacao() + "! ☀️"));
+      scx.appendChild(el("div", "data", new Date().toLocaleDateString("pt-BR",
+        { weekday: "long", day: "numeric", month: "long" }) + " · " + CIDADE.nome));
+      scx.appendChild(el("div", "cat", "✨ PALAVRA DO DIA · " + palavra[0].toUpperCase()));
+      scx.appendChild(el("div", "frase", palavra[1]));
+      if (palavra[2]) scx.appendChild(el("div", "fonte", "— " + palavra[2]));
+      scx.appendChild(el("div", "fonte",
+        "Pra todas as crenças, com respeito: pega o que faz bem pro teu coração. 💛"));
+      var entrar = el("button", null, "🌍 Entrar no Radar");
+      scx.appendChild(entrar);
+      sp.appendChild(scx);
+      (document.body || document.documentElement).appendChild(sp);
+      var saiu = false;
+      function sair() {
+        if (saiu) return; saiu = true;
+        sp.style.opacity = "0";
+        setTimeout(function () { if (sp.parentNode) sp.parentNode.removeChild(sp); }, 650);
+      }
+      entrar.onclick = sair;
+      sp.onclick = function (e) { if (e.target === sp) sair(); };
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" && !saiu) sair();
+      });
+      setTimeout(function () { entrar.focus(); }, 300);
+      setTimeout(sair, 6000);
     }
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", montar);
     else montar();
