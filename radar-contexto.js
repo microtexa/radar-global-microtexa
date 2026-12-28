@@ -3097,8 +3097,8 @@
           var pa = a==="Brasil"?0:a==="Reino Unido"?1:2;
           var pb = b==="Brasil"?0:b==="Reino Unido"?1:2; return pa-pb; });
         ordemPaises.forEach(function (pais) {
-          var teto = pais==="Brasil" ? 200 : pais==="Reino Unido" ? 90 : 45;
-          amostrar(porPais[pais], teto).forEach(function (c, i) {
+          var teto = pais==="Brasil" ? 200 : 140;
+          amostrar(porPais[pais].filter(function(c){return (c.imagem||c.video) && !/transport.*nsw|livetraffic/i.test(String(c.fonte||"")+String(c.imagem||""));}), teto).forEach(function (c, i) {
             pts.push({
               _gev: "worldlist-" + pais + "-" + i, layer: "cameras",
               lat: c.lat, lng: c.lng, name: "📹 " + c.nome,
@@ -4122,7 +4122,7 @@
   try {
     if (window.__mxConvidarAtualiza) return;
     window.__mxConvidarAtualiza = true;
-    var VERSAO = "2026-12-28.0915-walktok-instantaneo";
+    var VERSAO = "2026-12-28.0930-cameras-tv-categorias";
     window.__MX_VERSAO = VERSAO;
     var LINK = "https://microtexa.github.io/radar-global-microtexa/";
     var TEXTO = "Radar Global Microtexa: TVs, rádios, câmeras públicas e walkie-talkie do mundo todo. Entra aí: " + LINK;
@@ -4265,10 +4265,10 @@
     function selo() {
       try {
         var ja = document.getElementById("mxVersao");
-        if (ja) { ja.textContent = "Radar v28/12 Walktok"; return; }
+        if (ja) { ja.textContent = "Radar v28/12 Câmeras+TV"; return; }
         var el = document.createElement("div");
         el.id = "mxVersao";
-        el.textContent = "Radar v28/12 Walktok";
+        el.textContent = "Radar v28/12 Câmeras+TV";
         el.title = VERSAO;
         el.style.cssText = "position:fixed;left:10px;top:10px;z-index:2147483647;" +
           "background:rgba(6,24,32,.88);color:#7CFFB2;border:1px solid #7CFFB2;" +
@@ -4730,5 +4730,300 @@
     }
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", montar);
     else montar();
+  } catch (e) {}
+})();
+
+/* Câmeras verificadas + TVs por categoria + abertura animada
+   (André 2026-12-28: câmera pedindo login mesmo logado; TVs não
+   abrindo; TVs separadas esporte/carro/etc. conteúdo atual;
+   abertura especial animada mexendo -> Palavra do Dia -> app).
+   - 226 câmeras YouTube privadas/mortas (oEmbed 401/403/404 em
+     28/12, incl. Dortmund rHUp_cd9E18) saem do catálogo; ficam as
+     654 verificadas. Não é login do André: vídeo privado/sem embed.
+   - TV do país busca lista ATUAL do iptv-org (a embutida era foto
+     antiga, só 9 países) e ganha categorias com playlists atuais;
+     Carros = categoria auto do iptv-org + lista verificada.
+   - Sinal que falha pula sozinho pra próxima emissora.
+   Só canais/câmeras públicos/oficiais; nada privado/credencial. */
+(function () {
+  "use strict";
+  try {
+    if (window.__mxCamTvCat) return;
+    window.__mxCamTvCat = true;
+    var MORTAS = ["tbQqobLDCSg", "o9MIV7sep5k", "T7UecRiW6ZQ", "PkCkgit0BWQ", "ZY3joDwZ3iA", "YFdJm3wvIq8", "XWbwkqV_G3Y", "COapW51vGAc", "50sQUtoDvhw", "w0LEtI9Vbiw", "8aU-wW9aYKU", "_wgX0k7HlDs", "5OrdE6rjOXE", "kXSHk1QC3ME", "ZMB24Iz8W8U", "jrns0KIOU14", "CM0hXRcBA4w", "4YdNNvajwjI", "ya1ZMcuvrBQ", "v41wlakLZcc", "tloBI7XWcQ4", "pOL0u6K4wLI", "lmprvjVERbk", "emSM3Eh0YUw", "eb6YBw__72k", "aFN_NxjgUDY", "rHUp_cd9E18", "5LTeT_ANQv4", "ll6Yep9Va5o", "dcOQy2iIyto", "VnsRQvfv_g4", "IRqboacDNFg", "s1o41Yf131w", "CLtsdz1Ig_w", "TDBrIBI0UQI", "sO9DmOIP0xE", "qzhc2poOERI", "pkWk9384ajs", "ph1vpnYIxJk", "oOcqSm7PMBU", "jrVrO7VDccI", "YHUQpm2xv-o", "X_YY21jD4xI", "TSHqQy-ugQk", "A7oGJdUmVkg", "khi056RTSlM", "zXA3yM0W2QA", "tGaSspbB8wA", "qI32B4KzYXM", "pMbRfaiC8pc", "oo1SPi5IFos", "nQLpDM2zjJQ", "YmaxSfUwULE", "YI4uUat34sQ", "T0n20MogDqg", "SQkm4hLoRb0", "SMbUpoxA_jc", "Q6xrfvPbYkk", "OzeiQ_BwQeU", "Cpt815Su9-E", "CO_ZjH6N7RE", "7BGWIFgWMZg", "jpGHjcT89QQ", "qjA5XMhjFY4", "naVWFv9HIho", "X-BGNeHLX58", "TftVX53D6wY", "PXwqgFJm5Eo", "BxUeGPNYCMU", "BajTwDshTgg", "9UpAVPmtPtA", "aEvudWsEbC4", "6zmdtvep0AQ", "4Krfo9vmHyk", "i3w7qZVSAsY", "Rs3MtLtVbyw", "ObZAfSn7ZvQ", "DaeczsvWhxw", "y77y9tacA2c", "xEbpKwyGwPI", "rsmwA56botw", "qImLH_1SL1c", "kLsk1pZ5YeY", "j4vMzArkfSM", "gu824at68BY", "S09rLJjZQ8s", "QosQLGMhrgE", "QNjmqHrzdXU", "P75AbPYu71s", "L4BOjr-PiAE", "IpiUF4vk3yc", "HjwK3sbkXiA", "7qPyTkgBGBA", "7GVVOcq4MvM", "76j68oDBB2s", "4Jp5RKdYfHQ", "2STyPXmib8w", "-lBIkx0W1Tw", "uXs2k_MNEYI", "YR2yjl1OQuc", "47mCt86W4F8", "rYCfQ8WRBCc", "reOgo2-ndic", "q6L90G9Ae84", "jBckr-LPcDw", "hGUzlczhTRE", "J_BEFOWIU8w", "H554v-JTMLY", "5RtlOqnSo-U", "-JhoMGoAfFc", "mHcMVSa0yOs", "7BEHftiR_Xk", "4CaHlfpGlAI", "yBOeh0nCQFI", "NCfMPD5A6hQ", "w9_z5Dg9PD4", "v29N2rAWuxI", "jVVfgqkny70", "jJlZiD3hZ80", "a59XPPLrWSo", "P7h60OzhMIA", "3-f8V4SWqe4", "zmiOmpo27F8", "yJgfAV8lXyI", "xAZ_IC29pBE", "wRBSMzhZL50", "vuqOft5IozA", "vrZqFTPH1ck", "vdmmp9o7dP0", "tGYPR1l1UVY", "t8OBhLZJ5ts", "sGE6q3s2sQM", "s1DyH9voGVA", "rNTjuutmojo", "psQrfLuH3Ok", "pma-hzsUzOs", "opEEc1ayQEo", "nu2mvYYjhbo", "nnwoTyifNX0", "lSnmODNSMMo", "kWZBm4Ekk4g", "kTWucWDlfUU", "hYQbQhMhHvo", "gicEyI_T8Hk", "gVRuXGw8p8A", "ekvK6wL8lQs", "eV22QCedn4g", "dbM4CD_w7QI", "dFDVffPZpE4", "cOW3rQm9g_w", "blQ9qLNsi5E", "bCEF02g5g1E", "a8nyuAMnYQo", "a7zG3BsVopQ", "_Fl219gLbG4", "_-IvZl-Ik74", "ZNRXLU6RtzE", "Xz1M4a7lDaE", "XP3Gle-S9lE", "XBQtKM5ublo", "VP57eFeGOIY", "VLpenoQgaKk", "SdwXTRlD-jI", "SSRmSpB1XMc", "SOaVzt4yFSk", "RManbLSTXuc", "PFnJfAPaS7s", "OqPGUSY-QCo", "NQEOfN-HU2o", "MMb9Yz3EVgw", "K_lq262_KSg", "KFIwg8IQ7KA", "K77ahIkmPGw", "Je1Rvq3tjhs", "J1xmyhHvjJo", "HtNji7rdV0E", "Gh6ozBVWlwU", "D9flnb2pQDc", "F1Q7iN_RWUs", "E8LsKcVpL5A", "CWisr5zg3so", "BrDoJBHB9QM", "AuSHKAlk_X0", "9dbmtSAYh9E", "8KzJYSh8J-g", "7q2S2Stei6M", "6gkEh027kFs", "6Jth3YIN7ko", "6IKZS6guYO0", "5WigaeKCzJs", "5TW6KVJUojs", "4GRBiTazE-U", "3NZYi-BCCDY", "3-T-6V7QzqI", "0NbGYSHQh-Q", "Qtz5gXCjTjM", "O3s9iDICWW0", "Ihxkd2hPvh4", "AWK9l1i04Do", "MgMWOQIgIBY", "bAjFVgLZjmM", "zM2d_2k9Nj0", "xWC8StvdwiY", "o4fKtgPVpoU", "g9wkcROfPIM", "OLrV_Hgl5Wo", "-aH2532VfmY", "l2oWs9cdDhM", "vSpQq5EnBvU", "huEcPtSsdLc", "W-rgkFv8azY", "54ZyYMfyGnE", "3gTHiUWrCAE", "BJKEMzg2D0k", "G05wmWFDtSo", "_TdjZrw0AHU", "xbBKbDwlR0E", "pCS-fnjVcdg", "qgRRF63Jyik", "njLfO0eQ_Ug", "IY8n8McOVpI", "PnuW0CYMq3o", "FTC8ZYHJMuw", "CzoaZyGqUsE", "Arf54yKFp2Y", "qYy_7AJ4DKo"];
+    var CARROS = [["Garage TV Latin America", "https://stream1.sersat.com/hls/garagetv.m3u8", "AR"], ["Sky Racing 1", "https://636ffd31f0e12.streamlock.net/RacingStream1/RacingStream1/playlist.m3u8", "AU"], ["Sky Racing 1", "https://skylivetab-new.akamaized.net/hls/live/2038780/sky1/index.m3u8", "AU"], ["Sky Racing 2", "https://skylivetab-new.akamaized.net/hls/live/2038781/sky2/index.m3u8", "AU"], ["wedotv Cars", "https://a-cdn.klowdtv.com/live3/cars_720p/playlist.m3u8", "CH"], ["Motorvision", "https://jmp2.uk/plu-60e5ea9a9bb4200008376f76.m3u8", "DE"], ["Motorvision+", "https://r.eu.cdn-redge.media/livehls/oeu/mt/live/motorvision_en/live.livx/playlist.m3u8", "DE"], ["Pluto TV Motor", "https://jmp2.uk/plu-6080345ebb49b90007ce0baf.m3u8", "DE"], ["Turbo", "https://jmp2.uk/plu-66f55c3955567d0008ef9b68.m3u8", "DE"], ["Automoto la chaine", "https://r.eu.cdn-redge.media/livehls/oeu/mt/live/automoto/live.livx/playlist.m3u8", "FR"], ["Formula", "https://c4635.cdn.xsg.ge/c4635/TVFormula/index.m3u8", "GE"], ["Formula", "https://tv.cdn.xsg.ge/c4635/TVFormula/playlist.m3u8", "GE"], ["F1 Channel", "https://amg12058-c15studio-amg12058c1-lg-us-5787.playouts.now.amagi.tv/playlist.m3u8", "IE"], ["Discovery Turbo", "https://streaming.aurora.enhanced.live/live/mpc/enl0eG1mLmVncmVzcy5mZDJ2eHI=/out/v1/IT_SIMULCAST/TURBO/CMAF/index.m3u8", "IT"], ["Canal Motor", "https://digicom.hls.iptvdc.com/canalmotor/index.m3u8", "NO"], ["Canal Motor", "https://digicom.hls.iptvdc.com/motorstv/index.m3u8", "NO"], ["Turbo Mix Radio TV", "https://live-evg11.tv360.bitel.com.pe/bitel/turbomixSRT/playlist.m3u8", "PE"], ["Turbo Mix Radio TV", "https://7.innovatestream.pe:19360/turbomixoficial/turbomixoficial.m3u8", "PE"], ["Car City Adventures", "https://d39g1vxj2ef6in.cloudfront.net/v1/master/3fec3e5cac39a52b2132f9c66c83dae043dc17d4/prod-rakuten-stitched/master.m3u8?ads.xumo_channelId=88883095", "PL"], ["Pluto TV Motor", "https://jmp2.uk/plu-68ac51dede4a734954b5a67a.m3u8", "SE"], ["Pluto TV Motor", "https://jmp2.uk/plu-68ac52b05190a45dc990ee39.m3u8", "SE"], ["Pluto TV Motor", "https://jmp2.uk/plu-68ac52fac9b5923e0585578b.m3u8", "SE"], ["Turbo TV", "https://dash3.antik.sk/live/turbo_tv_avc_25p/playlist.m3u8", "SK"], ["30A We Love Cars", "https://30a-tv.com/feeds/vidaa/cars.m3u8", "US"], ["Car Chase", "https://dai.google.com/linear/hls/pa/event/RjvF1cd0Qx-65Dz14THpPA/stream/cf7f8205-55a7-40a2-8ca7-4738939275aa:MRN2/variant/cb3c5924b3340b99a76a07ebf3295cbe/bandwidth/4143876.m3u8", "US"], ["Car Chase", "https://jmp2.uk/plu-65244c403fd33c0008ffff31.m3u8", "US"], ["Cars.TV", "https://a-cdn.klowdtv.com/live2/carstv_720p/playlist.m3u8", "US"], ["Discovery Turbo", "https://amg00136-wbd-amg00136c57-vizio-us-8927.playouts.now.amagi.tv/playlist.m3u8", "US"], ["Pluto TV Cars", "https://jmp2.uk/plu-69c592dff0f1a7d732dc6e36.m3u8", "US"], ["Pluto TV Cars", "https://jmp2.uk/plu-5812b3a4249444e05d09cc46.m3u8", "US"], ["Pluto TV Turbo", "https://jmp2.uk/plu-6014761dfb91870008ea6463.m3u8", "US"], ["Rally TV", "https://jmp2.uk/plu-696e02423b9ce349c90edef9.m3u8", "US"], ["Rally TV", "https://jmp2.uk/plu-696e0fe49ba4ac18057433ac.m3u8", "US"], ["Rally TV", "https://jmp2.uk/plu-696e024a7e92438c27a425a8.m3u8", "US"], ["Rally TV", "https://rally-tv-live.akamaized.net/hls/live/2117704/RallyTV-Pri/master.m3u8", "US"], ["TVS Turbo", "https://rpn.bozztv.com/gusa/gusa-tvsturbo/index.m3u8", "US"]];
+    var mortasSet = {};
+    MORTAS.forEach(function (id) { mortasSet[id] = 1; });
+
+    /* ---- Câmeras: tira as privadas/mortas do catálogo ---- */
+    function limparCameras() {
+      try {
+        if (typeof publicCams !== "undefined" && Array.isArray(publicCams)) {
+          for (var i = publicCams.length - 1; i >= 0; i--) {
+            if (publicCams[i] && mortasSet[publicCams[i].youtubeId]) publicCams.splice(i, 1);
+          }
+        }
+      } catch (e) {}
+    }
+    limparCameras();
+    setInterval(limparCameras, 3000);
+    /* Se algum iframe morto escapar, troca por aviso + próxima. */
+    setInterval(function () {
+      try {
+        document.querySelectorAll("iframe[src*='youtube']").forEach(function (f) {
+          var m = String(f.src).match(/embed\/([\w-]{6,})/);
+          if (m && mortasSet[m[1]] && !f.__mxMorta) {
+            f.__mxMorta = true;
+            var d = document.createElement("div");
+            d.style.cssText = "padding:18px;border:1px solid #ffd166;border-radius:12px;color:#ffe9b0;background:rgba(40,30,0,.35);font:600 15px system-ui,sans-serif";
+            d.textContent = "📹 Essa câmera saiu do ar (vídeo privado/removido na fonte). Toque em › pra próxima câmera pública verificada.";
+            f.replaceWith(d);
+            var nx = document.getElementById("camNext");
+            if (nx) setTimeout(function () { try { nx.click(); } catch (e) {} }, 1200);
+          }
+        });
+      } catch (e) {}
+    }, 900);
+
+    /* ---- TVs por categoria (conteúdo atual iptv-org) ---- */
+    var CATS = [
+      ["pais", "🌍 País"], ["sports", "⚽ Esporte"], ["carros", "🚗 Carros"],
+      ["news", "📰 Notícias"], ["movies", "🎬 Filmes"], ["series", "📺 Séries"],
+      ["music", "🎵 Música"], ["kids", "🧒 Kids"], ["documentary", "🦁 Documentário"],
+      ["comedy", "😂 Comédia"], ["religious", "🙏 Religião"], ["travel", "✈️ Viagem"],
+      ["weather", "🌦️ Clima"], ["cooking", "🍳 Cozinha"], ["science", "🔬 Ciência"],
+      ["culture", "🎭 Cultura"], ["outdoor", "🏕️ Natureza"], ["entertainment", "🎉 Variedades"],
+      ["shop", "🛍️ Compras"], ["general", "📡 Geral"]
+    ];
+    var cacheCat = {}, tvEstado = { cat: "pais", canais: [], idx: 0, pais: "", hls: null, falhas: 0 };
+    function codigoPais() {
+      try {
+        if (typeof chosen !== "undefined" && chosen && chosen.iso2) return chosen.iso2;
+      } catch (e) {}
+      var p = document.getElementById("pick");
+      return (p && p.value) || "BR";
+    }
+    function parseM3u(txt, pais) {
+      var out = [], linhas = String(txt || "").split(/\r?\n/), nome = "", tvg = "";
+      for (var i = 0; i < linhas.length; i++) {
+        var l = linhas[i].trim();
+        if (l.indexOf("#EXTINF") === 0) {
+          var m = l.match(/tvg-id="([^"]*)"/); tvg = m ? m[1] : "";
+          nome = l.slice(l.lastIndexOf(",") + 1).trim() || "Canal";
+        } else if (/^https:\/\//.test(l) && nome) {
+          var cp = (tvg.match(/\.([a-z]{2})$/i) || [])[1];
+          out.push({ nome: nome, url: l, pais: cp ? cp.toUpperCase() : "",
+                     geo: /geo-blocked/i.test(nome) ? 1 : 0 });
+          nome = ""; tvg = "";
+        }
+      }
+      out.sort(function (a, b) {
+        var pa = (a.pais === pais ? 0 : 1) + a.geo * 2;
+        var pb = (b.pais === pais ? 0 : 1) + b.geo * 2;
+        return pa - pb || a.nome.localeCompare(b.nome, "pt-BR");
+      });
+      var vistos = {}, limpo = [];
+      out.forEach(function (c) { if (!vistos[c.url]) { vistos[c.url] = 1; limpo.push(c); } });
+      return limpo;
+    }
+    function buscarCat(cat, pais) {
+      var chave = cat + ":" + (cat === "pais" ? pais : "");
+      if (cacheCat[chave]) return Promise.resolve(cacheCat[chave]);
+      var urls = cat === "pais"
+        ? ["https://iptv-org.github.io/iptv/countries/" + pais.toLowerCase() + ".m3u"]
+        : cat === "carros"
+          ? ["https://iptv-org.github.io/iptv/categories/auto.m3u"]
+          : ["https://iptv-org.github.io/iptv/categories/" + cat + ".m3u"];
+      return fetch(urls[0], { cache: "no-cache" })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+        .then(function (txt) {
+          var lista = parseM3u(txt, pais);
+          if (cat === "carros") {
+            var tem = {}; lista.forEach(function (c) { tem[c.url] = 1; });
+            CARROS.forEach(function (c) {
+              if (!tem[c[1]]) lista.push({ nome: c[0], url: c[1], pais: c[2] || "", geo: 0 });
+            });
+            lista.sort(function (a, b) {
+              return ((a.pais === pais ? 0 : 1) - (b.pais === pais ? 0 : 1)) ||
+                     a.nome.localeCompare(b.nome, "pt-BR");
+            });
+          }
+          if (!lista.length) throw new Error("vazia");
+          cacheCat[chave] = lista;
+          return lista;
+        })
+        .catch(function () {
+          if (cat === "carros") {
+            var lista = CARROS.map(function (c) { return { nome: c[0], url: c[1], pais: c[2] || "", geo: 0 }; });
+            cacheCat[chave] = lista;
+            return lista;
+          }
+          throw new Error("sem lista");
+        });
+    }
+    function tocar(idx, auto) {
+      var media = document.getElementById("media"), list = document.getElementById("list");
+      if (!media || !tvEstado.canais.length) return;
+      tvEstado.idx = (idx + tvEstado.canais.length) % tvEstado.canais.length;
+      var c = tvEstado.canais[tvEstado.idx];
+      var st = document.getElementById("mxTvStation"), pl = document.getElementById("mxTvPlayer"),
+          er = document.getElementById("mxTvErr");
+      if (!st || !pl) return;
+      st.textContent = c.nome + (c.pais ? " · " + c.pais : "");
+      if (er) er.textContent = "";
+      Array.prototype.forEach.call(list ? list.children : [], function (b, j) {
+        b.classList.toggle("sel", j === tvEstado.idx);
+      });
+      if (tvEstado.hls) { try { tvEstado.hls.destroy(); } catch (e) {} tvEstado.hls = null; }
+      pl.innerHTML = "";
+      var v = document.createElement("video");
+      v.controls = true; v.playsInline = true; v.autoplay = true;
+      v.style.cssText = "width:100%;max-height:42vh;background:#000;border-radius:12px;display:block";
+      pl.appendChild(v);
+      var falhou = false;
+      function erro() {
+        if (falhou) return; falhou = true;
+        tvEstado.falhas++;
+        if (er) er.textContent = "Sinal não abriu aqui (pode ser bloqueio de região). Pulando pra próxima…";
+        if (tvEstado.falhas <= 6) setTimeout(function () { tocar(tvEstado.idx + 1, true); }, 900);
+        else if (er) er.textContent = "Vários sinais falharam agora. Escolhe outra categoria ou canal na lista.";
+      }
+      v.onerror = erro;
+      v.onplaying = function () { tvEstado.falhas = 0; if (er) er.textContent = ""; };
+      try {
+        if (/\.m3u8($|\?)/.test(c.url) && !v.canPlayType("application/vnd.apple.mpegurl") &&
+            typeof Hls !== "undefined" && Hls.isSupported()) {
+          tvEstado.hls = new Hls({ maxBufferLength: 15 });
+          tvEstado.hls.attachMedia(v);
+          tvEstado.hls.loadSource(c.url);
+          tvEstado.hls.on(Hls.Events.ERROR, function (_, d) { if (d && d.fatal) erro(); });
+        } else v.src = c.url;
+      } catch (e) { v.src = c.url; }
+      var p = v.play(); if (p && p.catch) p.catch(function () {
+        if (er) er.textContent = "Toque no ▶ do player pra assistir.";
+      });
+    }
+    function montarTv(cat) {
+      var media = document.getElementById("media"), list = document.getElementById("list");
+      if (!media || !list) return;
+      var pais = codigoPais();
+      tvEstado.cat = cat; tvEstado.pais = pais; tvEstado.falhas = 0;
+      media.innerHTML =
+        '<div id="mxTvCats" style="display:flex;gap:6px;overflow-x:auto;padding:6px 2px;scrollbar-width:thin"></div>' +
+        '<h3 id="mxTvStation" style="margin:6px 0">Procurando canais atuais…</h3>' +
+        '<div id="mxTvPlayer"></div>' +
+        '<div class="row"><button id="mxTvPrev" type="button">‹ Anterior</button>' +
+        '<button id="mxTvNext" type="button">Próxima ›</button></div>' +
+        '<div id="mxTvErr" class="msg" role="status"></div>' +
+        '<small id="mxTvInfo">TV aberta atual • iptv-org • só sinal HTTPS</small>' +
+        '<input id="mxTvFind" style="margin:10px 0" placeholder="Buscar canal nesta categoria">';
+      var bar = document.getElementById("mxTvCats");
+      CATS.forEach(function (par) {
+        var b = document.createElement("button");
+        b.type = "button"; b.textContent = par[1];
+        b.style.cssText = "white-space:nowrap;border-radius:999px;padding:9px 14px;font-weight:800;cursor:pointer;" +
+          (par[0] === cat
+            ? "background:#00e676;color:#04240f;border:2px solid #00e676"
+            : "background:rgba(20,50,70,.85);color:#dff6ff;border:1px solid rgba(124,255,178,.45)");
+        b.onclick = function () { montarTv(par[0]); };
+        bar.appendChild(b);
+      });
+      document.getElementById("mxTvPrev").onclick = function () { tocar(tvEstado.idx - 1, true); };
+      document.getElementById("mxTvNext").onclick = function () { tocar(tvEstado.idx + 1, true); };
+      list.innerHTML = "Carregando categoria…";
+      buscarCat(cat, pais).then(function (lista) {
+        if (!document.getElementById("mxTvCats") || tvEstado.cat !== cat) return;
+        tvEstado.canais = lista;
+        var info = document.getElementById("mxTvInfo");
+        if (info) info.textContent = lista.length + " canais HTTPS atuais • iptv-org • " +
+          (cat === "pais" ? "país " + pais : "categoria " + cat) +
+          " • canais do teu país primeiro • sinal pode variar por região";
+        list.innerHTML = "";
+        lista.slice(0, 150).forEach(function (c, j) {
+          var b = document.createElement("button");
+          b.innerHTML = "<b>" + String(j + 1).padStart(2, "0") + "</b> ";
+          b.appendChild(document.createTextNode(c.nome + (c.pais ? " · " + c.pais : "")));
+          var s = document.createElement("span"); s.textContent = "▷"; b.appendChild(s);
+          b.onclick = function () { tvEstado.falhas = 0; tocar(j, true); };
+          list.appendChild(b);
+        });
+        if (lista.length > 150) {
+          var mais = document.createElement("small");
+          mais.textContent = "Mostrando 150 de " + lista.length + " — usa a busca pra achar o canal.";
+          list.appendChild(mais);
+        }
+        var find = document.getElementById("mxTvFind");
+        if (find) find.oninput = function () {
+          var q = find.value.toLowerCase();
+          Array.prototype.forEach.call(list.children, function (b, j) {
+            if (tvEstado.canais[j]) b.style.display =
+              tvEstado.canais[j].nome.toLowerCase().indexOf(q) >= 0 ? "flex" : "none";
+          });
+        };
+        tocar(0, false);
+        var pl = document.getElementById("mxTvPlayer");
+        if (pl) pl.innerHTML = '<button type="button" id="mxTvPlay" style="width:100%;padding:26px;border-radius:14px;' +
+          'background:linear-gradient(135deg,#00e676,#00b0ff);color:#04240f;font:900 20px system-ui,sans-serif;border:0;cursor:pointer">' +
+          "▶ Assistir " + (lista[0] ? lista[0].nome : "") + "</button>";
+        var pb = document.getElementById("mxTvPlay");
+        if (pb) pb.onclick = function () { tocar(0, true); };
+      }).catch(function () {
+        var st = document.getElementById("mxTvStation");
+        if (st) st.textContent = "Não consegui buscar a lista atual agora. Tenta outra categoria.";
+        list.innerHTML = "";
+      });
+    }
+    /* Detecta aba TV aberta (media+list sem categorias) e troca
+       pela lista atual categorizada. Rádio não é mexido. */
+    setInterval(function () {
+      try {
+        var media = document.getElementById("media"), list = document.getElementById("list");
+        if (!media || !list || document.getElementById("mxTvCats")) return;
+        var over = media.parentElement && media.parentElement.querySelector(".over");
+        var titulo = over ? over.textContent : "";
+        if (/TV aberta/i.test(titulo)) montarTv("pais");
+      } catch (e) {}
+    }, 800);
+
+    /* ---- Abertura especial animada mexendo -> Palavra -> app ---- */
+    var css = document.createElement("style");
+    css.textContent =
+      "@keyframes mxGira{from{transform:rotate(0)}to{transform:rotate(360deg)}}" +
+      "@keyframes mxPulso{0%,100%{transform:scale(1);opacity:.55}50%{transform:scale(1.18);opacity:1}}" +
+      "@keyframes mxSobe{from{transform:translateY(26px);opacity:0}to{transform:translateY(0);opacity:1}}" +
+      "@keyframes mxBrilho{0%,100%{filter:drop-shadow(0 0 6px #00e676)}50%{filter:drop-shadow(0 0 22px #00e5ff)}}" +
+      "#mxSplash .mxAnim{position:relative;width:190px;height:190px;margin:0 auto 14px}" +
+      "#mxSplash .mxAnel{position:absolute;inset:0;border:3px solid rgba(0,230,118,.5);border-radius:50%;animation:mxPulso 1.6s ease-in-out infinite}" +
+      "#mxSplash .mxAnel2{inset:26px;border-color:rgba(0,229,255,.55);animation-delay:.35s}" +
+      "#mxSplash .mxVarre{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,rgba(0,230,118,.75),transparent 22%);animation:mxGira 1.5s linear infinite}" +
+      "#mxSplash .mxGlobo{position:absolute;inset:44px;font-size:88px;line-height:1;display:flex;align-items:center;justify-content:center;animation:mxGira 9s linear infinite,mxBrilho 1.8s ease-in-out infinite}" +
+      "#mxSplash .mxPonto{position:absolute;width:11px;height:11px;border-radius:50%;background:#ffd166;box-shadow:0 0 12px #ffd166;animation:mxPulso 1.1s ease-in-out infinite}" +
+      "#mxSplash .frase,#mxSplash .cat,#mxSplash .fonte{animation:mxSobe .8s ease both}";
+    (document.head || document.documentElement).appendChild(css);
+    var animado = false;
+    setInterval(function () {
+      try {
+        var sp = document.getElementById("mxSplash");
+        if (!sp || animado) return;
+        animado = true;
+        var cx = sp.querySelector(".cx") || sp.firstElementChild;
+        if (!cx) return;
+        var anim = document.createElement("div");
+        anim.className = "mxAnim";
+        anim.innerHTML = '<div class="mxAnel"></div><div class="mxAnel mxAnel2"></div>' +
+          '<div class="mxVarre"></div><div class="mxGlobo">🌍</div>' +
+          '<div class="mxPonto" style="left:18%;top:26%"></div>' +
+          '<div class="mxPonto" style="right:16%;top:58%;animation-delay:.4s"></div>' +
+          '<div class="mxPonto" style="left:44%;bottom:8%;animation-delay:.7s"></div>';
+        cx.insertBefore(anim, cx.firstChild);
+        /* Palavra do Dia entra depois da animação (2,2s). */
+        [".cat", ".frase", ".fonte"].forEach(function (sel) {
+          cx.querySelectorAll(sel).forEach(function (el) {
+            el.style.opacity = "0";
+            setTimeout(function () { el.style.opacity = ""; }, 2200);
+          });
+        });
+      } catch (e) {}
+    }, 200);
   } catch (e) {}
 })();
