@@ -4036,7 +4036,7 @@
   try {
     if (window.__mxConvidarAtualiza) return;
     window.__mxConvidarAtualiza = true;
-    var VERSAO = "2026-12-27.0325-tv-entrar";
+    var VERSAO = "2026-12-28.0840-meu-dia";
     window.__MX_VERSAO = VERSAO;
     var LINK = "https://microtexa.github.io/radar-global-microtexa/";
     var TEXTO = "Radar Global Microtexa: TVs, rádios, câmeras públicas e walkie-talkie do mundo todo. Entra aí: " + LINK;
@@ -4179,10 +4179,10 @@
     function selo() {
       try {
         var ja = document.getElementById("mxVersao");
-        if (ja) { ja.textContent = "Radar v27/12 03:25"; return; }
+        if (ja) { ja.textContent = "Radar v28/12 Meu Dia"; return; }
         var el = document.createElement("div");
         el.id = "mxVersao";
-        el.textContent = "Radar v27/12 03:25";
+        el.textContent = "Radar v28/12 Meu Dia";
         el.title = VERSAO;
         el.style.cssText = "position:fixed;left:10px;top:10px;z-index:2147483647;" +
           "background:rgba(6,24,32,.88);color:#7CFFB2;border:1px solid #7CFFB2;" +
@@ -4247,5 +4247,356 @@
       window.addEventListener("pageshow", conferirVersao);
       window.addEventListener("focus", conferirVersao);
     } catch (e) {}
+  } catch (e) {}
+})();
+
+/* Meu Dia (2026-12-28, pedido do André): tela inicial do Radar —
+   começar o dia num lugar só: tempo/chuva, notícia da cidade, TV/rádio,
+   walkie da família, bolso/ofertas, lembretes e ferramentas rápidas.
+   Módulo por cima do núcleo: não mexe em globo/TV/rádio/walkie/Atualizar.
+   Fontes grátis sem chave: Open-Meteo (tempo), AwesomeAPI (dólar).
+   Sem dado = "sem dado agora", nunca inventado. */
+(function () {
+  "use strict";
+  try {
+    if (window.__mxMeuDia) return;
+    window.__mxMeuDia = true;
+
+    var CIDADE = { nome: "Itajaí/SC", lat: -26.91, lon: -48.67 };
+    try {
+      var salva = JSON.parse(localStorage.getItem("mxMeuDiaCidade") || "null");
+      if (salva && salva.lat) CIDADE = salva;
+    } catch (e) {}
+
+    var css = document.createElement("style");
+    css.textContent =
+      "#mxDia{position:fixed;inset:0;z-index:2147483000;overflow:auto;" +
+      "background:linear-gradient(160deg,#04121c,#06283a 55%,#04331f);" +
+      "color:#eafff2;font-family:system-ui,sans-serif;padding:18px 14px 90px}" +
+      "#mxDia .cx{max-width:980px;margin:0 auto}" +
+      "#mxDia h1{font-size:clamp(26px,5vw,44px);margin:6px 0 2px}" +
+      "#mxDia .sub{color:#9fe8c0;font-weight:700;margin-bottom:14px}" +
+      "#mxDia .grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}" +
+      "#mxDia .card{background:rgba(255,255,255,.07);border:1px solid rgba(124,255,178,.35);" +
+      "border-radius:18px;padding:16px}" +
+      "#mxDia .card h2{font-size:19px;margin:0 0 8px}" +
+      "#mxDia .big{font-size:42px;font-weight:900;line-height:1}" +
+      "#mxDia button,#mxDia a.bt{display:inline-block;background:#0a5c36;color:#fff;border:0;" +
+      "border-radius:999px;padding:12px 18px;font:800 16px system-ui,sans-serif;" +
+      "text-decoration:none;cursor:pointer;margin:4px 4px 0 0}" +
+      "#mxDia button:focus,#mxDia a.bt:focus{outline:3px solid #ffe45e}" +
+      "#mxDia .amarelo{background:#b8860b}#mxDia .azul{background:#0b4f7c}" +
+      "#mxDia input{background:#02141f;color:#fff;border:1px solid #2e7d5b;border-radius:10px;" +
+      "padding:10px;font-size:16px;max-width:100%}" +
+      "#mxDia li{margin:6px 0}#mxDia .mini{font-size:13px;color:#bfe9d2}" +
+      "#mxDiaBtn{position:fixed;left:10px;bottom:10px;z-index:2147483001;background:#b8860b;" +
+      "color:#fff;border:0;border-radius:999px;padding:12px 18px;" +
+      "font:800 16px system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.5)}";
+    (document.head || document.documentElement).appendChild(css);
+
+    function el(tag, cls, txt) {
+      var e = document.createElement(tag);
+      if (cls) e.className = cls;
+      if (txt != null) e.textContent = txt;
+      return e;
+    }
+    function saudacao() {
+      var h = new Date().getHours();
+      return h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite";
+    }
+    function tempoNome(c) {
+      if (c === 0) return "☀️ Céu limpo";
+      if (c <= 2) return "🌤️ Poucas nuvens";
+      if (c === 3) return "☁️ Nublado";
+      if (c === 45 || c === 48) return "🌫️ Neblina";
+      if (c >= 51 && c <= 57) return "🌦️ Garoa";
+      if (c >= 61 && c <= 67) return "🌧️ Chuva";
+      if (c >= 80 && c <= 82) return "🌧️ Pancadas de chuva";
+      if (c >= 95) return "⛈️ Tempestade";
+      return "🌡️ Tempo agora";
+    }
+
+    var tela = el("div"); tela.id = "mxDia";
+    var cx = el("div", "cx"); tela.appendChild(cx);
+    var h1 = el("h1", null, saudacao() + "! ☀️ Meu Dia");
+    var sub = el("div", "sub");
+    sub.textContent = new Date().toLocaleDateString("pt-BR",
+      { weekday: "long", day: "numeric", month: "long" }) +
+      " · " + CIDADE.nome + " · Radar Global Microtexa";
+    cx.appendChild(h1); cx.appendChild(sub);
+
+
+    /* Palavra do Dia (André 2026-12-28): abertura bonita ao abrir,
+       rodízio diário entre mensagens bíblicas, espíritas, de força,
+       animação, boa sorte e gerais. Respeitoso com todas as crenças,
+       sem pregar: cada um pega o que faz bem pro coração. */
+    var PALAVRAS = [
+      ["📖 Bíblica", "“O Senhor é meu pastor, nada me faltará.”", "Salmo 23"],
+      ["🕊️ Espírita", "“Fora da caridade não há salvação.”", "Allan Kardec"],
+      ["💪 Força", "Quem trabalha com honestidade já venceu metade da batalha.", ""],
+      ["🌞 Animação", "Hoje é um novo começo: respira fundo e vai com fé no teu passo.", ""],
+      ["🍀 Boa sorte", "Que a sorte te encontre trabalhando — e te acompanhe o dia todo.", ""],
+      ["🌍 Geral", "Um dia de cada vez: faz o teu melhor hoje, o resto se ajeita.", ""],
+      ["📖 Bíblica", "“Tudo posso naquele que me fortalece.”", "Filipenses 4:13"],
+      ["🕊️ Espírita", "“A caridade é o caminho mais curto entre o coração e Deus.”", "inspirado em Chico Xavier"],
+      ["💪 Força", "Cansaço passa, desistência fica. Descansa, mas não desiste.", ""],
+      ["🌞 Animação", "Levanta a cabeça: teu esforço de hoje é a colheita de amanhã.", ""],
+      ["🍀 Boa sorte", "Porta fechada não é fim: é só o caminho te empurrando pra melhor.", ""],
+      ["🌍 Geral", "Cuida da tua família, da tua saúde e do teu sonho — nessa ordem de amor.", ""],
+      ["📖 Bíblica", "“Esforça-te e tem bom ânimo; não temas, porque Deus é contigo.”", "Josué 1:9"],
+      ["🕊️ Espírita", "“Ninguém pode voltar atrás e fazer um novo começo, mas qualquer um pode começar agora e fazer um novo fim.”", "Chico Xavier"],
+      ["💪 Força", "Salário apertado não define teu valor. Tua luta define tua grandeza.", ""],
+      ["🌞 Animação", "Sorri pra vida que ela sorri de volta — nem que seja devagarinho.", ""],
+      ["🍀 Boa sorte", "Que hoje apareça uma oportunidade do tamanho do teu merecimento.", ""],
+      ["🌍 Geral", "Quem planta paciência colhe resultado. Rega teu sonho todo dia.", ""],
+      ["📖 Bíblica", "“Alegrai-vos na esperança, sede pacientes na tribulação.”", "Romanos 12:12"],
+      ["🕊️ Espírita", "“A maior caridade é não julgar ninguém.”", "inspirado em Chico Xavier"],
+      ["💪 Força", "Tu já passou por dias piores e está aqui. Isso se chama força.", ""],
+      ["🌞 Animação", "Café quente, coração leve e pé na estrada: bora viver o dia!", ""],
+      ["🍀 Boa sorte", "Sorte é encontro da preparação com a oportunidade. Te prepara!", ""],
+      ["🌍 Geral", "Não compara teu capítulo 1 com o capítulo 20 de ninguém.", ""],
+      ["📖 Bíblica", "“O choro pode durar uma noite, mas a alegria vem pela manhã.”", "Salmo 30:5"],
+      ["🕊️ Espírita", "“Ajuda-te, que o céu te ajudará.”", "ditado espírita"],
+      ["💪 Força", "Ambiente difícil faz gente forte. E gente forte muda o ambiente.", ""],
+      ["🌞 Animação", "Teu dia vai ser do tamanho da tua coragem de começar.", ""]
+    ];
+    var agoraPD = new Date();
+    var diaAno = Math.floor((agoraPD - new Date(agoraPD.getFullYear(), 0, 0)) / 86400000);
+    var palavra = PALAVRAS[diaAno % PALAVRAS.length];
+    var cardPalavra = el("div", "card");
+    cardPalavra.style.cssText = "margin:0 0 14px;text-align:center;" +
+      "background:linear-gradient(135deg,rgba(184,134,11,.35),rgba(10,92,54,.35));" +
+      "border-color:#ffe45e";
+    cardPalavra.appendChild(el("div", "mini", "✨ Palavra do Dia · " + palavra[0]));
+    var frasePD = el("div", null, palavra[1]);
+    frasePD.style.cssText = "font-size:clamp(20px,4vw,30px);font-weight:800;line-height:1.35;margin:8px 0";
+    cardPalavra.appendChild(frasePD);
+    if (palavra[2]) cardPalavra.appendChild(el("div", "mini", "— " + palavra[2]));
+    cardPalavra.appendChild(el("div", "mini",
+      "Pra todas as crenças, com respeito: pega o que faz bem pro teu coração. 💛"));
+    cx.appendChild(cardPalavra);
+
+    var abrir = el("button", "amarelo", "🌍 Abrir o Radar (mundo, TV, rádio)");
+    abrir.id = "mxDiaAbrir";
+    abrir.onclick = fechar;
+    cx.appendChild(abrir);
+    var grade = el("div", "grade"); grade.style.marginTop = "14px";
+    cx.appendChild(grade);
+
+    function card(titulo) {
+      var c = el("section", "card");
+      c.appendChild(el("h2", null, titulo));
+      grade.appendChild(c);
+      return c;
+    }
+    function linkBt(c, txt, href, cls) {
+      var a = el("a", "bt" + (cls ? " " + cls : ""), txt);
+      a.href = href; a.target = "_blank"; a.rel = "noopener";
+      c.appendChild(a); return a;
+    }
+
+    /* Tempo e chuva */
+    var cTempo = card("🌦️ Tempo e chuva — " + CIDADE.nome);
+    var tempoTxt = el("div", null, "Buscando o tempo…");
+    cTempo.appendChild(tempoTxt);
+    var btLocal = el("button", "azul", "📍 Usar minha localização");
+    btLocal.onclick = function () {
+      if (!navigator.geolocation) { tempoTxt.textContent = "Este aparelho não tem localização."; return; }
+      tempoTxt.textContent = "Pegando localização…";
+      navigator.geolocation.getCurrentPosition(function (p) {
+        CIDADE = { nome: "Minha localização", lat: p.coords.latitude, lon: p.coords.longitude };
+        try { localStorage.setItem("mxMeuDiaCidade", JSON.stringify(CIDADE)); } catch (e) {}
+        sub.textContent = sub.textContent.replace(/· [^·]+ · Radar/, "· Minha localização · Radar");
+        buscarTempo();
+      }, function () { buscarTempo(); tempoTxt.textContent = "Localização negada — mostrando Itajaí/SC."; },
+      { timeout: 8000 });
+    };
+    cTempo.appendChild(btLocal);
+    cTempo.appendChild(el("div", "mini", "Fonte: Open-Meteo (grátis). Alerta oficial: Defesa Civil/INMET."));
+
+    function buscarTempo() {
+      var url = "https://api.open-meteo.com/v1/forecast?latitude=" + CIDADE.lat +
+        "&longitude=" + CIDADE.lon +
+        "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m" +
+        "&hourly=precipitation_probability&daily=temperature_2m_max,temperature_2m_min" +
+        "&timezone=America%2FSao_Paulo&forecast_days=2";
+      fetch(url).then(function (r) { return r.json(); }).then(function (d) {
+        var cur = d.current || {}, probs = (d.hourly || {}).precipitation_probability || [];
+        var hora = new Date().getHours(), maxProb = 0;
+        for (var i = hora; i < Math.min(hora + 6, probs.length); i++)
+          if (probs[i] > maxProb) maxProb = probs[i];
+        tempoTxt.innerHTML = "";
+        tempoTxt.appendChild(el("div", "big", Math.round(cur.temperature_2m) + "°C"));
+        tempoTxt.appendChild(el("div", null, tempoNome(cur.weather_code) +
+          " · umidade " + cur.relative_humidity_2m + "% · vento " +
+          Math.round(cur.wind_speed_10m) + " km/h"));
+        var dm = (d.daily || {});
+        if (dm.temperature_2m_max) tempoTxt.appendChild(el("div", null,
+          "Hoje: mín " + Math.round(dm.temperature_2m_min[0]) + "° · máx " +
+          Math.round(dm.temperature_2m_max[0]) + "°"));
+        tempoTxt.appendChild(el("div", null, maxProb >= 60
+          ? "⚠️ Chuva provável nas próximas horas (" + maxProb + "%). Leva guarda-chuva!"
+          : "☂️ Chance de chuva nas próximas 6h: " + maxProb + "%."));
+      }).catch(function () {
+        tempoTxt.textContent = "Sem dado de tempo agora (sem internet?). Tenta de novo já já.";
+      });
+    }
+    buscarTempo();
+
+    /* Notícia da cidade + TV/rádio */
+    var cNot = card("📰 Notícia da cidade");
+    cNot.appendChild(el("div", null, "O que está acontecendo em Itajaí e no Brasil, agora:"));
+    linkBt(cNot, "📰 Notícias de Itajaí", "https://news.google.com/search?q=Itaja%C3%AD&hl=pt-BR&gl=BR&ceid=BR:pt-419");
+    linkBt(cNot, "🇧🇷 Notícias do Brasil", "https://news.google.com/?hl=pt-BR&gl=BR&ceid=BR:pt-419", "azul");
+    var btTV = el("button", null, "📺 TV e rádio ao vivo no Radar");
+    btTV.onclick = fechar;
+    cNot.appendChild(btTV);
+
+    /* Família / walkie */
+    var cFam = card("🎙️ Família conectada");
+    cFam.appendChild(el("div", null,
+      "Walkie-talkie do Radar: entra no canal 19, aperta o botão redondo e fala com a família, de qualquer lugar."));
+    var btWalkie = el("button", null, "🎙️ Entrar no walkie");
+    btWalkie.onclick = function () {
+      fechar();
+      if (window.__mxAviso) window.__mxAviso("Aperta o walkie-talkie e entra no canal 19 🎙️");
+    };
+    cFam.appendChild(btWalkie);
+    var btConv = el("button", "azul", "🔗 Convidar a família");
+    btConv.onclick = function () {
+      var link = "https://microtexa.github.io/radar-global-microtexa/";
+      if (navigator.share) navigator.share({ title: "Radar Global Microtexa", url: link }).catch(function () {});
+      else if (navigator.clipboard) navigator.clipboard.writeText(link).then(function () {
+        btConv.textContent = "✅ Link copiado!";
+      });
+    };
+    cFam.appendChild(btConv);
+
+    /* Bolso */
+    var cBolso = card("💰 Bolso");
+    var dolarTxt = el("div", null, "Dólar: buscando…");
+    cBolso.appendChild(dolarTxt);
+    fetch("https://economia.awesomeapi.com.br/json/last/USD-BRL")
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        var v = parseFloat(d.USDBRL.bid);
+        dolarTxt.textContent = "💵 Dólar agora: R$ " + v.toFixed(2).replace(".", ",");
+      }).catch(function () { dolarTxt.textContent = "💵 Dólar: sem dado agora."; });
+    cBolso.appendChild(el("div", null, "Ofertas do dia (links de afiliado — o preço é o mesmo pra ti):"));
+    linkBt(cBolso, "🛍️ Microtexa Ofertas", "https://t.me/microtexaofertas", "amarelo");
+    linkBt(cBolso, "🛒 Loja de ofertas", "https://www.mercadolivre.com.br/social/andrew2331", "azul");
+
+    /* Lembretes */
+    var cLem = card("⏰ Meus lembretes");
+    var lista = el("ul"); cLem.appendChild(lista);
+    function lerLembretes() {
+      try { return JSON.parse(localStorage.getItem("mxMeuDiaLembretes") || "[]"); }
+      catch (e) { return []; }
+    }
+    function mostrarLembretes() {
+      lista.innerHTML = "";
+      var ls = lerLembretes();
+      if (!ls.length) lista.appendChild(el("li", "mini", "Nenhum lembrete. Adiciona conta, remédio, compromisso…"));
+      ls.forEach(function (t, i) {
+        var li = el("li", null, "• " + t + " ");
+        var x = el("button", null, "apagar");
+        x.style.padding = "4px 10px"; x.style.fontSize = "13px";
+        x.onclick = function () {
+          var a = lerLembretes(); a.splice(i, 1);
+          try { localStorage.setItem("mxMeuDiaLembretes", JSON.stringify(a)); } catch (e) {}
+          mostrarLembretes();
+        };
+        li.appendChild(x); lista.appendChild(li);
+      });
+    }
+    var inpLem = el("input"); inpLem.placeholder = "Ex.: pagar luz dia 10";
+    var btLem = el("button", null, "➕ Adicionar");
+    btLem.onclick = function () {
+      var v = inpLem.value.trim(); if (!v) return;
+      var a = lerLembretes(); a.push(v);
+      try { localStorage.setItem("mxMeuDiaLembretes", JSON.stringify(a)); } catch (e) {}
+      inpLem.value = ""; mostrarLembretes();
+    };
+    cLem.appendChild(inpLem); cLem.appendChild(btLem);
+    cLem.appendChild(el("div", "mini", "Fica salvo só neste aparelho."));
+    mostrarLembretes();
+
+    /* Ferramentas rápidas */
+    var cFer = card("🧰 Ferramentas rápidas");
+    var nota = el("input"); nota.placeholder = "Nota rápida…";
+    try { nota.value = localStorage.getItem("mxMeuDiaNota") || ""; } catch (e) {}
+    nota.oninput = function () {
+      try { localStorage.setItem("mxMeuDiaNota", nota.value); } catch (e) {}
+    };
+    cFer.appendChild(el("div", null, "📝 Nota (salva sozinha):"));
+    cFer.appendChild(nota);
+    var calc = el("input"); calc.placeholder = "Conta: 1900-2800";
+    var calcRes = el("span", null, "");
+    var btCalc = el("button", "azul", "🧮 Calcular");
+    btCalc.onclick = function () {
+      var s = calc.value.replace(/,/g, ".");
+      if (!/^[\d+\-*/(). ]+$/.test(s) || !s.trim()) { calcRes.textContent = " conta inválida"; return; }
+      try { calcRes.textContent = " = " + Function('"use strict";return(' + s + ")")(); }
+      catch (e) { calcRes.textContent = " conta inválida"; }
+    };
+    cFer.appendChild(el("div", null, "🧮 Calculadora:"));
+    cFer.appendChild(calc); cFer.appendChild(btCalc); cFer.appendChild(calcRes);
+    var btLant = el("button", null, "🔦 Lanterna");
+    var lantStream = null;
+    btLant.onclick = function () {
+      if (lantStream) {
+        lantStream.getTracks().forEach(function (t) { t.stop(); });
+        lantStream = null; btLant.textContent = "🔦 Lanterna"; return;
+      }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        btLant.textContent = "🔦 Sem lanterna neste aparelho"; return;
+      }
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } })
+        .then(function (st) {
+          lantStream = st;
+          var track = st.getVideoTracks()[0];
+          return track.applyConstraints({ advanced: [{ torch: true }] });
+        }).then(function () { btLant.textContent = "🔦 Apagar lanterna"; })
+        .catch(function () { btLant.textContent = "🔦 Lanterna não ligou aqui"; });
+    };
+    cFer.appendChild(el("div")); cFer.appendChild(btLant);
+
+    /* Premium (em breve, sem cobrança falsa) */
+    var cPro = card("⭐ Radar Premium — em breve");
+    cPro.appendChild(el("div", null,
+      "Sem propaganda, alertas avançados e canais privados da família por R$ 10,99/mês. " +
+      "O básico continua grátis pra sempre."));
+    var btPro = el("button", "amarelo", "⭐ Quero ser avisado");
+    try { if (localStorage.getItem("mxMeuDiaPremium")) btPro.textContent = "✅ Tu já está na lista!"; } catch (e) {}
+    btPro.onclick = function () {
+      try { localStorage.setItem("mxMeuDiaPremium", "1"); } catch (e) {}
+      btPro.textContent = "✅ Tu já está na lista!";
+    };
+    cPro.appendChild(btPro);
+
+    var rodape = el("div", "mini",
+      "Meu Dia v28/12 · tempo Open-Meteo · dólar AwesomeAPI · câmeras só públicas/oficiais · " +
+      "walkie pela internet (não é canal de emergência).");
+    rodape.style.marginTop = "16px";
+    cx.appendChild(rodape);
+
+    var btn = el("button", null, "☀️ Meu Dia");
+    btn.id = "mxDiaBtn"; btn.style.display = "none";
+    btn.onclick = function () { tela.style.display = "block"; btn.style.display = "none"; abrir.focus(); };
+    function fechar() {
+      tela.style.display = "none"; btn.style.display = "block";
+    }
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && tela.style.display !== "none") fechar();
+    });
+
+    function montar() {
+      (document.body || document.documentElement).appendChild(tela);
+      (document.body || document.documentElement).appendChild(btn);
+      var semDia = /[?&]meudia=0/.test(location.search);
+      if (semDia) fechar(); else setTimeout(function () { abrir.focus(); }, 400);
+    }
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", montar);
+    else montar();
   } catch (e) {}
 })();
