@@ -4122,7 +4122,7 @@
   try {
     if (window.__mxConvidarAtualiza) return;
     window.__mxConvidarAtualiza = true;
-    var VERSAO = "2026-12-28.0945-tv-abre";
+    var VERSAO = "2026-12-28.1000-pais-so";
     window.__MX_VERSAO = VERSAO;
     var LINK = "https://microtexa.github.io/radar-global-microtexa/";
     var TEXTO = "Radar Global Microtexa: TVs, rádios, câmeras públicas e walkie-talkie do mundo todo. Entra aí: " + LINK;
@@ -4265,10 +4265,10 @@
     function selo() {
       try {
         var ja = document.getElementById("mxVersao");
-        if (ja) { ja.textContent = "Radar v28/12 TV abre"; return; }
+        if (ja) { ja.textContent = "Radar v28/12 País só"; return; }
         var el = document.createElement("div");
         el.id = "mxVersao";
-        el.textContent = "Radar v28/12 TV abre";
+        el.textContent = "Radar v28/12 País só";
         el.title = VERSAO;
         el.style.cssText = "position:fixed;left:10px;top:10px;z-index:2147483647;" +
           "background:rgba(6,24,32,.88);color:#7CFFB2;border:1px solid #7CFFB2;" +
@@ -4799,6 +4799,12 @@
     /* Verificados em 28/12 (200 + CORS + manifesto): abrem primeiro. */
     var VERIF_BR = [["Adesso TV","https://cdn.jmvstream.com/w/LVW-9715/LVW9715_12B26T62tm/playlist.m3u8","BR"],["Amazon Sat","https://amazonsat.brasilstream.com.br/hls/amazonsat/index.m3u8","BR"],["Aratu On","https://cdn.live.br1.jmvstream.com/w/LVW-9359/LVW9359_XSyReL0QVf/playlist.m3u8","BR"],["Bem Mais TV","https://video09.logicahost.com.br/bemmaistv01/bemmaistv01/playlist.m3u8","BR"],["Canal 38","https://cdn.jmvstream.com/w/LVW-8503/LVW8503_d0V5oduFlK/playlist.m3u8","BR"],["COM Brasil","https://dfr80qz435crc.cloudfront.net/EFGH/Amagi/NewCo/New_Brasil_BR/New_Brasil.m3u8","BR"],["ConecTV Brasil","https://stream01.msolutionbrasil.com.br/hls/conectv/live.m3u8","BR"],["Araruna TV","https://video05.logicahost.com.br/ararunatv/ararunatv/playlist.m3u8","BR"]];
     var VERIF_ESPORTE = [["30A Golf Kingdom","https://30a-tv.com/feeds/vidaa/golf.m3u8","US"],["A Spor","https://rnttwmjcin.turknet.ercdn.net/lcpmvefbyo/aspor/aspor.m3u8","TR"],["ACC Digital Network","https://raycom-accdn-firetv.amagi.tv/playlist.m3u8","US"],["Africa 24 Sport","https://africa24.vedge.infomaniak.com/livecast/ik:africa24sport/manifest.m3u8","FR"],["beIN SPORTS XTRA en Espanol","https://dc1644a9jazgj.cloudfront.net/beIN_Sports_Xtra_Espanol.m3u8","US"],["CBS Sports Golazo","https://dai.google.com/linear/hls/event/7f3Wv6f7QEKfQna22jHqLQ/master.m3u8","US"],["DD Sports","https://d3qs3d2rkhfqrt.cloudfront.net/out/v1/b17adfe543354fdd8d189b110617cddd/index.m3u8","IN"]];
+    function nomePais() {
+      try {
+        if (typeof chosen !== "undefined" && chosen && chosen.name) return chosen.name;
+      } catch (e) {}
+      return codigoPais();
+    }
     function codigoPais() {
       try {
         if (typeof chosen !== "undefined" && chosen && chosen.iso2) return chosen.iso2;
@@ -4830,7 +4836,7 @@
       return limpo;
     }
     function buscarCat(cat, pais) {
-      var chave = cat + ":" + (cat === "pais" ? pais : "");
+      var chave = cat + ":" + pais;
       if (cacheCat[chave]) return Promise.resolve(cacheCat[chave]);
       var urls = cat === "pais"
         ? ["https://iptv-org.github.io/iptv/countries/" + pais.toLowerCase() + ".m3u"]
@@ -4842,31 +4848,41 @@
       return fetch(urls[0], { cache: "no-cache", signal: ctrl ? ctrl.signal : undefined })
         .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
         .then(function (txt) {
-          var lista = parseM3u(txt, pais);
+          var lista = parseM3u(txt, pais).filter(function (c) {
+            /* André 28/12: cada país SÓ o dele. Categoria mundial
+               entra filtrada pelo país escolhido (Mali só Mali,
+               Brasil só Brasil). Na playlist do próprio país,
+               canal sem código no tvg-id continua (a fonte já é
+               daquele país); em categoria, sem código = fora. */
+            return c.pais === pais || (cat === "pais" && !c.pais);
+          });
           if (cat === "carros") {
             var tem = {}; lista.forEach(function (c) { tem[c.url] = 1; });
             CARROS.forEach(function (c) {
-              if (!tem[c[1]]) lista.push({ nome: c[0], url: c[1], pais: c[2] || "", geo: 0 });
+              if (!tem[c[1]] && c[2] === pais) lista.push({ nome: c[0], url: c[1], pais: c[2] || "", geo: 0 });
             });
             lista.sort(function (a, b) {
               return ((a.pais === pais ? 0 : 1) - (b.pais === pais ? 0 : 1)) ||
                      a.nome.localeCompare(b.nome, "pt-BR");
             });
           }
-          var verif = (cat === "pais" && pais === "BR") ? VERIF_BR
-            : cat === "sports" ? VERIF_ESPORTE : [];
+          var verif = ((cat === "pais" && pais === "BR") ? VERIF_BR
+            : cat === "sports" ? VERIF_ESPORTE : [])
+            .filter(function (c) { return c[2] === pais; });
           if (verif.length) {
             var urlsVerif = {}; verif.forEach(function (c) { urlsVerif[c[1]] = 1; });
             lista = verif.map(function (c) { return { nome: c[0] + " ✓", url: c[1], pais: c[2], geo: 0 }; })
               .concat(lista.filter(function (c) { return !urlsVerif[c.url]; }));
           }
-          if (!lista.length) throw new Error("vazia");
+          /* Lista vazia = sem canal dessa categoria NESTE país.
+             Nunca completar com outro país. */
           cacheCat[chave] = lista;
           return lista;
         })
         .catch(function () {
           if (cat === "carros") {
-            var lista = CARROS.map(function (c) { return { nome: c[0], url: c[1], pais: c[2] || "", geo: 0 }; });
+            var lista = CARROS.filter(function (c) { return c[2] === pais; })
+              .map(function (c) { return { nome: c[0], url: c[1], pais: c[2] || "", geo: 0 }; });
             cacheCat[chave] = lista;
             return lista;
           }
@@ -4941,8 +4957,8 @@
         '<div class="row"><button id="mxTvPrev" type="button">‹ Anterior</button>' +
         '<button id="mxTvNext" type="button">Próxima ›</button></div>' +
         '<div id="mxTvErr" class="msg" role="status"></div>' +
-        '<small id="mxTvInfo">TV aberta atual • iptv-org • só sinal HTTPS</small>' +
-        '<input id="mxTvFind" style="margin:10px 0" placeholder="Buscar canal nesta categoria">';
+        '<small id="mxTvInfo">TV aberta atual • iptv-org • só sinal HTTPS • só ' + nomePais() + '</small>' +
+        '<input id="mxTvFind" style="margin:10px 0" placeholder="Buscar canal de " + nomePais() + " nesta categoria">';
       var bar = document.getElementById("mxTvCats");
       CATS.forEach(function (par) {
         var b = document.createElement("button");
@@ -4961,9 +4977,10 @@
         if (!document.getElementById("mxTvCats") || tvEstado.cat !== cat) return;
         tvEstado.canais = lista;
         var info = document.getElementById("mxTvInfo");
-        if (info) info.textContent = lista.length + " canais HTTPS atuais • iptv-org • " +
-          (cat === "pais" ? "país " + pais : "categoria " + cat) +
-          " • canais do teu país primeiro • sinal pode variar por região";
+        if (info) info.textContent = lista.length + " canais HTTPS atuais • iptv-org • só " +
+          nomePais() + " (" + pais + ")" +
+          (cat === "pais" ? "" : " • categoria " + cat) +
+          " • nenhum canal de outro país • sinal pode variar por região";
         list.innerHTML = "";
         lista.slice(0, 150).forEach(function (c, j) {
           var b = document.createElement("button");
@@ -4986,6 +5003,14 @@
               tvEstado.canais[j].nome.toLowerCase().indexOf(q) >= 0 ? "flex" : "none";
           });
         };
+        if (!lista.length) {
+          var st0 = document.getElementById("mxTvStation");
+          if (st0) st0.textContent = "Sem canal dessa categoria em " + nomePais() + " agora.";
+          var er0 = document.getElementById("mxTvErr");
+          if (er0) er0.textContent = "Só entra canal de " + nomePais() + " aqui — nada de outro país. Toca em 🌍 País ou outra categoria.";
+          list.innerHTML = "";
+          return;
+        }
         tocar(0, false);
         var pl = document.getElementById("mxTvPlayer");
         if (pl) pl.innerHTML = '<button type="button" id="mxTvPlay" style="width:100%;padding:26px;border-radius:14px;' +
