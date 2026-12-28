@@ -4122,7 +4122,7 @@
   try {
     if (window.__mxConvidarAtualiza) return;
     window.__mxConvidarAtualiza = true;
-    var VERSAO = "2026-12-28.0930-cameras-tv-categorias";
+    var VERSAO = "2026-12-28.0945-tv-abre";
     window.__MX_VERSAO = VERSAO;
     var LINK = "https://microtexa.github.io/radar-global-microtexa/";
     var TEXTO = "Radar Global Microtexa: TVs, rádios, câmeras públicas e walkie-talkie do mundo todo. Entra aí: " + LINK;
@@ -4265,10 +4265,10 @@
     function selo() {
       try {
         var ja = document.getElementById("mxVersao");
-        if (ja) { ja.textContent = "Radar v28/12 Câmeras+TV"; return; }
+        if (ja) { ja.textContent = "Radar v28/12 TV abre"; return; }
         var el = document.createElement("div");
         el.id = "mxVersao";
-        el.textContent = "Radar v28/12 Câmeras+TV";
+        el.textContent = "Radar v28/12 TV abre";
         el.title = VERSAO;
         el.style.cssText = "position:fixed;left:10px;top:10px;z-index:2147483647;" +
           "background:rgba(6,24,32,.88);color:#7CFFB2;border:1px solid #7CFFB2;" +
@@ -4795,7 +4795,10 @@
       ["culture", "🎭 Cultura"], ["outdoor", "🏕️ Natureza"], ["entertainment", "🎉 Variedades"],
       ["shop", "🛍️ Compras"], ["general", "📡 Geral"]
     ];
-    var cacheCat = {}, tvEstado = { cat: "pais", canais: [], idx: 0, pais: "", hls: null, falhas: 0 };
+    var cacheCat = {}, tvEstado = { cat: "pais", canais: [], idx: 0, pais: "", hls: null, falhas: 0, seq: 0 };
+    /* Verificados em 28/12 (200 + CORS + manifesto): abrem primeiro. */
+    var VERIF_BR = [["Adesso TV","https://cdn.jmvstream.com/w/LVW-9715/LVW9715_12B26T62tm/playlist.m3u8","BR"],["Amazon Sat","https://amazonsat.brasilstream.com.br/hls/amazonsat/index.m3u8","BR"],["Aratu On","https://cdn.live.br1.jmvstream.com/w/LVW-9359/LVW9359_XSyReL0QVf/playlist.m3u8","BR"],["Bem Mais TV","https://video09.logicahost.com.br/bemmaistv01/bemmaistv01/playlist.m3u8","BR"],["Canal 38","https://cdn.jmvstream.com/w/LVW-8503/LVW8503_d0V5oduFlK/playlist.m3u8","BR"],["COM Brasil","https://dfr80qz435crc.cloudfront.net/EFGH/Amagi/NewCo/New_Brasil_BR/New_Brasil.m3u8","BR"],["ConecTV Brasil","https://stream01.msolutionbrasil.com.br/hls/conectv/live.m3u8","BR"],["Araruna TV","https://video05.logicahost.com.br/ararunatv/ararunatv/playlist.m3u8","BR"]];
+    var VERIF_ESPORTE = [["30A Golf Kingdom","https://30a-tv.com/feeds/vidaa/golf.m3u8","US"],["A Spor","https://rnttwmjcin.turknet.ercdn.net/lcpmvefbyo/aspor/aspor.m3u8","TR"],["ACC Digital Network","https://raycom-accdn-firetv.amagi.tv/playlist.m3u8","US"],["Africa 24 Sport","https://africa24.vedge.infomaniak.com/livecast/ik:africa24sport/manifest.m3u8","FR"],["beIN SPORTS XTRA en Espanol","https://dc1644a9jazgj.cloudfront.net/beIN_Sports_Xtra_Espanol.m3u8","US"],["CBS Sports Golazo","https://dai.google.com/linear/hls/event/7f3Wv6f7QEKfQna22jHqLQ/master.m3u8","US"],["DD Sports","https://d3qs3d2rkhfqrt.cloudfront.net/out/v1/b17adfe543354fdd8d189b110617cddd/index.m3u8","IN"]];
     function codigoPais() {
       try {
         if (typeof chosen !== "undefined" && chosen && chosen.iso2) return chosen.iso2;
@@ -4811,7 +4814,7 @@
           var m = l.match(/tvg-id="([^"]*)"/); tvg = m ? m[1] : "";
           nome = l.slice(l.lastIndexOf(",") + 1).trim() || "Canal";
         } else if (/^https:\/\//.test(l) && nome) {
-          var cp = (tvg.match(/\.([a-z]{2})$/i) || [])[1];
+          var cp = (tvg.match(/\.([a-z]{2})(?:@|$)/i) || [])[1];
           out.push({ nome: nome, url: l, pais: cp ? cp.toUpperCase() : "",
                      geo: /geo-blocked/i.test(nome) ? 1 : 0 });
           nome = ""; tvg = "";
@@ -4834,7 +4837,9 @@
         : cat === "carros"
           ? ["https://iptv-org.github.io/iptv/categories/auto.m3u"]
           : ["https://iptv-org.github.io/iptv/categories/" + cat + ".m3u"];
-      return fetch(urls[0], { cache: "no-cache" })
+      var ctrl = ("AbortController" in window) ? new AbortController() : null;
+      if (ctrl) setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 12000);
+      return fetch(urls[0], { cache: "no-cache", signal: ctrl ? ctrl.signal : undefined })
         .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
         .then(function (txt) {
           var lista = parseM3u(txt, pais);
@@ -4847,6 +4852,13 @@
               return ((a.pais === pais ? 0 : 1) - (b.pais === pais ? 0 : 1)) ||
                      a.nome.localeCompare(b.nome, "pt-BR");
             });
+          }
+          var verif = (cat === "pais" && pais === "BR") ? VERIF_BR
+            : cat === "sports" ? VERIF_ESPORTE : [];
+          if (verif.length) {
+            var urlsVerif = {}; verif.forEach(function (c) { urlsVerif[c[1]] = 1; });
+            lista = verif.map(function (c) { return { nome: c[0] + " ✓", url: c[1], pais: c[2], geo: 0 }; })
+              .concat(lista.filter(function (c) { return !urlsVerif[c.url]; }));
           }
           if (!lista.length) throw new Error("vazia");
           cacheCat[chave] = lista;
@@ -4870,7 +4882,8 @@
           er = document.getElementById("mxTvErr");
       if (!st || !pl) return;
       st.textContent = c.nome + (c.pais ? " · " + c.pais : "");
-      if (er) er.textContent = "";
+      if (er) er.textContent = "Abrindo canal…";
+      var seq = ++tvEstado.seq;
       Array.prototype.forEach.call(list ? list.children : [], function (b, j) {
         b.classList.toggle("sel", j === tvEstado.idx);
       });
@@ -4882,16 +4895,24 @@
       pl.appendChild(v);
       var falhou = false;
       function erro() {
-        if (falhou) return; falhou = true;
+        if (falhou || seq !== tvEstado.seq) return; falhou = true;
         tvEstado.falhas++;
-        if (er) er.textContent = "Sinal não abriu aqui (pode ser bloqueio de região). Pulando pra próxima…";
-        if (tvEstado.falhas <= 6) setTimeout(function () { tocar(tvEstado.idx + 1, true); }, 900);
-        else if (er) er.textContent = "Vários sinais falharam agora. Escolhe outra categoria ou canal na lista.";
+        if (er) er.textContent = "Esse sinal não abriu. Pulando pra próxima emissora…";
+        if (tvEstado.falhas <= 12) setTimeout(function () {
+          if (seq === tvEstado.seq) tocar(tvEstado.idx + 1, true);
+        }, 700);
+        else if (er) er.textContent = "Vários sinais falharam agora. Toca em outra categoria ou canal da lista.";
       }
       v.onerror = erro;
       v.onplaying = function () { tvEstado.falhas = 0; if (er) er.textContent = ""; };
+      /* Vigia: canal travado sem erro (timeout) pula sozinho em 8s. */
+      setTimeout(function () {
+        if (seq === tvEstado.seq && !falhou && v.readyState < 3) erro();
+      }, 8000);
       try {
-        if (/\.m3u8($|\?)/.test(c.url) && !v.canPlayType("application/vnd.apple.mpegurl") &&
+        /* HLS.js primeiro (nativo do Android/WebView falha calado);
+           nativo só onde não há MSE (iPhone/Safari). */
+        if (/\.m3u8($|\?)/.test(c.url) &&
             typeof Hls !== "undefined" && Hls.isSupported()) {
           tvEstado.hls = new Hls({ maxBufferLength: 15 });
           tvEstado.hls.attachMedia(v);
@@ -4900,7 +4921,12 @@
         } else v.src = c.url;
       } catch (e) { v.src = c.url; }
       var p = v.play(); if (p && p.catch) p.catch(function () {
-        if (er) er.textContent = "Toque no ▶ do player pra assistir.";
+        /* Autoplay com som barrado: abre mudo, som no toque. */
+        v.muted = true;
+        var p2 = v.play();
+        if (p2 && p2.catch) p2.catch(function () {
+          if (er) er.textContent = "Toque no ▶ do player pra assistir.";
+        }); else if (er) er.textContent = "Abriu sem som: toca no alto-falante do player.";
       });
     }
     function montarTv(cat) {
