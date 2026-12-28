@@ -3799,7 +3799,7 @@
     out = out.split("context=new AudioContext()").join(
       "context=new (window.AudioContext||window.webkitAudioContext||parent.AudioContext||parent.webkitAudioContext)()");
     out = out.split("await context.resume()").join(
-      "try{await Promise.race([context.resume(),new Promise(r=>setTimeout(r,900))])}catch{}");
+      "try{await Promise.race([context.resume(),new Promise(r=>setTimeout(r,400))])}catch{}");
     out = out.split("}catch{note('Abra em um navegador com áudio habilitado.')}").join(
       "}catch{active=true;cursor=-1;note('Toque em Entrar no walkie-talkie ao vivo e permita o microfone do app.');draw();poll(++seq)}");
     out = out.split("function play(data){").join(
@@ -3962,13 +3962,13 @@
       "if(testing)return;joining=false;nick=$('nick').value.trim()||'André';$('nick').value=nick");
     out = out.split(
       "try{await audio()}catch{}if(stream?.active)return").join(
-      "try{await Promise.race([audio(),new Promise(r=>setTimeout(r,900))])}catch{}if(stream&&stream.active)return");
+      "try{await Promise.race([audio(),new Promise(r=>setTimeout(r,400))])}catch{}if(stream&&stream.active)return");
     out = out.split(
       "ptt.disabled=preparing||testing||locked||(!tx&&!pending&&!!speaker)").join(
       "ptt.disabled=testing||locked||(!tx&&!pending&&!!speaker)");
     out = out.split(
       "try{await mic();if(!stream)throw Error();armed=true;").join(
-      "try{await Promise.race([mic(),new Promise((_,rej)=>setTimeout(()=>rej(Error('mic-lento')),5000))]);if(!stream)throw Error();armed=true;");
+      "try{await Promise.race([mic(),new Promise((_,rej)=>setTimeout(()=>rej(Error('mic-lento')),3000))]);if(!stream)throw Error();armed=true;");
     out = out.split(
       "$('link').textContent=connected?'● CONECTADO':active?'◌ CONECTANDO':'○ FORA DO AR'").join(
       "$('link').textContent=active?'● ONLINE NO CANAL 19':connected?'● CONECTADO':'○ FORA DO AR'");
@@ -3985,9 +3985,72 @@
     out = out.split(
       "const input=await _md.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})").join(
       "const input=await Promise.race([_md.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})," +
-      "new Promise((_,rej)=>setTimeout(()=>rej(Error('mic-lento')),6000))])");
+      "new Promise((_,rej)=>setTimeout(()=>rej(Error('mic-lento')),1500))])");
+    /* André 2026-12-28 (foto no app): botão redondo preso em
+       "ABRINDO... / Abrindo microfone..." e não sai dessa parte.
+       Causa: press() fica pending=true esperando mic() do WebView,
+       que pode nunca responder (permissão não mostrada/negada em
+       silêncio). Correção: timeout curto em tudo + vigia que em
+       ~3,5s destrava pending/preparing sozinho, mantém a pessoa
+       NO canal 19 ouvindo (entrar nunca depende do microfone) e
+       volta o botão pra tocar de novo. */
+    out = out.split("await mic();if(!pressed||id!==seq){").join(
+      "await Promise.race([mic(),new Promise((_,rej)=>setTimeout(()=>rej(Error('mic-lento')),3000))]);" +
+      "if(!pressed||id!==seq){");
+    out = out.split(
+      "feedback('Microfone indisponível. Confira a permissão nas configurações do aplicativo.')").join(
+      "feedback('Você está no canal 19 ouvindo. Microfone não abriu: permita o microfone do app e toque no botão pra falar.')");
     out = out.split("draw()\n})()").join(
+      "let __mxMicVigia=0;setInterval(()=>{try{" +
+      "if(pending||preparing){if(++__mxMicVigia>=6){__mxMicVigia=0;" +
+      "pending=false;preparing=false;pressed=false;" +
+      "feedback('Microfone demorou. Você está no canal 19 ouvindo: permita o microfone do app e toque de novo pra falar.');" +
+      "draw()}}else __mxMicVigia=0}catch{}},250);" +
       "draw();setTimeout(()=>{try{if(!active)$('enter').onsubmit({preventDefault(){}})}catch{}},60);\n})()");
+    /* André 2026-12-28 URGÊNCIA: clicar já funciona instantâneo,
+       sem espera. Nada de ABRINDO/AGUARDE/ATIVAR: o clique entra
+       em transmissão na hora (tx já, botão responde no toque),
+       microfone abre por trás; se demorar/falhar, volta sozinho
+       mantendo a pessoa no canal 19 ouvindo. prepare() em segundo
+       plano nunca bloqueia o clique. */
+    out = out.split(
+      "if(!speaker)$('ptxt').textContent=preparing?'AGUARDE':!armed?'ATIVAR MICROFONE':tx?(toggle?'TOQUE PARA PARAR':'SOLTE PARA OUVIR'):pending?'ABRINDO…':locked?'ENVIANDO…':toggle?'TOQUE PARA FALAR':'SEGURE PARA FALAR'").join(
+      "if(!speaker)$('ptxt').textContent=tx?(toggle?'TOQUE PARA PARAR':'FALE AGORA'):locked?'ENVIANDO…':toggle?'TOQUE PARA FALAR':'SEGURE PARA FALAR'");
+    out = out.split("pending?'Abrindo microfone…':locked?").join(
+      "pending?'No canal 19 • fale agora':locked?");
+    out = out.split(
+      "$('ptxt').textContent=tx?'SOLTE PARA OUVIR':pending?'AGUARDE':speaker?'OCUPADO':'SEGURE PARA FALAR'").join(
+      "$('ptxt').textContent=tx?'FALE AGORA':speaker?'OCUPADO':'SEGURE PARA FALAR'");
+    out = out.split(
+      "if(pressed||locked||testing||pending||tx||preparing)return").join(
+      "if(pressed||locked||testing||tx)return");
+    out = out.split(
+      "pressed=pending=true;note('');feedback('Abrindo microfone…');draw()").join(
+      "pressed=true;pending=false;preparing=false;tx=true;opening=true;" +
+      "buffer=[];size=0;peak=delivered=0;clearTimeout(limit);" +
+      "limit=setTimeout(release,30000);note('');" +
+      "feedback('Fale agora • canal 19');draw()");
+    out = out.split(
+      "buffer=[];size=0;tx=opening=true;peak=delivered=0;stopPlayback();enable(true);limit=setTimeout(release,30000);feedback('Fale agora • até 30 segundos')").join(
+      "stopPlayback();enable(true);clearTimeout(limit);" +
+      "limit=setTimeout(release,30000);feedback('Fale agora • até 30 segundos');draw()");
+    out = out.split(
+      "feedback('Segure mais um pouco ou use o modo de um toque.')").join(
+      "feedback('Você está no canal 19. Toque e segure pra falar.')");
+    out = out.split(
+      "}catch(e){armed=false;feedback('Não foi possível captar voz. Ative o microfone novamente.')}").join(
+      "}catch(e){armed=false;tx=false;opening=false;" +
+      "feedback('Você está no canal 19 ouvindo. Permita o microfone do app e toque de novo pra falar.')}");
+    out = out.split("if(!armed){prepare();return}").join("");
+    out = out.split("if(!armed)return prepare()").join("");
+    out = out.split(
+      "ptt.onclick=e=>{if(!armed)return prepare();if(toggle){if(tx||pending)release();else press()}}").join(
+      "ptt.onclick=e=>{if(toggle){if(tx)release();else press()}}");
+    out = out.split(
+      "$('switch').onclick=()=>{if(tx||pending||locked||testing||preparing)return;").join(
+      "$('switch').onclick=()=>{if(tx||locked||testing)return;");
+    out = out.split("feedback('Autorize o microfone para falar.')").join(
+      "feedback('Você está no canal 19. Toque e segure pra falar.')");
     if (out.indexOf("__mxWalkiePTT") < 0) out += "<!--__mxWalkiePTT-->";
     return out;
   }
@@ -4059,7 +4122,7 @@
   try {
     if (window.__mxConvidarAtualiza) return;
     window.__mxConvidarAtualiza = true;
-    var VERSAO = "2026-12-28.0900-unificado";
+    var VERSAO = "2026-12-28.0915-walktok-instantaneo";
     window.__MX_VERSAO = VERSAO;
     var LINK = "https://microtexa.github.io/radar-global-microtexa/";
     var TEXTO = "Radar Global Microtexa: TVs, rádios, câmeras públicas e walkie-talkie do mundo todo. Entra aí: " + LINK;
@@ -4202,10 +4265,10 @@
     function selo() {
       try {
         var ja = document.getElementById("mxVersao");
-        if (ja) { ja.textContent = "Radar v28/12 Unificado"; return; }
+        if (ja) { ja.textContent = "Radar v28/12 Walktok"; return; }
         var el = document.createElement("div");
         el.id = "mxVersao";
-        el.textContent = "Radar v28/12 Unificado";
+        el.textContent = "Radar v28/12 Walktok";
         el.title = VERSAO;
         el.style.cssText = "position:fixed;left:10px;top:10px;z-index:2147483647;" +
           "background:rgba(6,24,32,.88);color:#7CFFB2;border:1px solid #7CFFB2;" +
