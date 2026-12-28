@@ -4122,7 +4122,7 @@
   try {
     if (window.__mxConvidarAtualiza) return;
     window.__mxConvidarAtualiza = true;
-    var VERSAO = "2026-12-28.1000-pais-so";
+    var VERSAO = "2026-12-28.1030-tv-categorias-bonitas";
     window.__MX_VERSAO = VERSAO;
     var LINK = "https://microtexa.github.io/radar-global-microtexa/";
     var TEXTO = "Radar Global Microtexa: TVs, rádios, câmeras públicas e walkie-talkie do mundo todo. Entra aí: " + LINK;
@@ -4265,10 +4265,10 @@
     function selo() {
       try {
         var ja = document.getElementById("mxVersao");
-        if (ja) { ja.textContent = "Radar v28/12 País só"; return; }
+        if (ja) { ja.textContent = "Radar v28/12 TV bonita"; return; }
         var el = document.createElement("div");
         el.id = "mxVersao";
-        el.textContent = "Radar v28/12 País só";
+        el.textContent = "Radar v28/12 TV bonita";
         el.title = VERSAO;
         el.style.cssText = "position:fixed;left:10px;top:10px;z-index:2147483647;" +
           "background:rgba(6,24,32,.88);color:#7CFFB2;border:1px solid #7CFFB2;" +
@@ -4786,14 +4786,19 @@
     }, 900);
 
     /* ---- TVs por categoria (conteúdo atual iptv-org) ---- */
+    /* Categorias como os ícones bonitos de cima: quadrado colorido,
+       ícone grande e nome embaixo — nada espremido/sobreposto. */
     var CATS = [
-      ["pais", "🌍 País"], ["sports", "⚽ Esporte"], ["carros", "🚗 Carros"],
-      ["news", "📰 Notícias"], ["movies", "🎬 Filmes"], ["series", "📺 Séries"],
-      ["music", "🎵 Música"], ["kids", "🧒 Kids"], ["documentary", "🦁 Documentário"],
-      ["comedy", "😂 Comédia"], ["religious", "🙏 Religião"], ["travel", "✈️ Viagem"],
-      ["weather", "🌦️ Clima"], ["cooking", "🍳 Cozinha"], ["science", "🔬 Ciência"],
-      ["culture", "🎭 Cultura"], ["outdoor", "🏕️ Natureza"], ["entertainment", "🎉 Variedades"],
-      ["shop", "🛍️ Compras"], ["general", "📡 Geral"]
+      ["pais", "🌍", "País", "#1565ff,#00b0ff"], ["sports", "⚽", "Esporte", "#00a651,#00e676"],
+      ["carros", "🚗", "Carros", "#ff6d00,#ffb300"], ["news", "📰", "Notícias", "#d81b60,#ff4081"],
+      ["movies", "🎬", "Filmes", "#6a1b9a,#ab47bc"], ["series", "📺", "Séries", "#283593,#5c6bc0"],
+      ["music", "🎵", "Música", "#00897b,#26c6da"], ["kids", "🧒", "Kids", "#f9a825,#ffee58"],
+      ["documentary", "🦁", "Documentário", "#2e7d32,#9ccc65"], ["comedy", "😂", "Comédia", "#ef6c00,#ffca28"],
+      ["religious", "🙏", "Religião", "#5e35b1,#9575cd"], ["travel", "✈️", "Viagem", "#0277bd,#4fc3f7"],
+      ["weather", "🌦️", "Clima", "#00695c,#4db6ac"], ["cooking", "🍳", "Cozinha", "#c62828,#ff8a65"],
+      ["science", "🔬", "Ciência", "#4527a0,#7e57c2"], ["culture", "🎭", "Cultura", "#ad1457,#f06292"],
+      ["outdoor", "🏕️", "Aventura", "#33691e,#8bc34a"], ["entertainment", "🎉", "Variedades", "#6a1b9a,#ec407a"],
+      ["shop", "🛍️", "Compras", "#00838f,#26c6da"], ["general", "📡", "Geral", "#37474f,#78909c"]
     ];
     var cacheCat = {}, tvEstado = { cat: "pais", canais: [], idx: 0, pais: "", hls: null, falhas: 0, seq: 0 };
     /* Verificados em 28/12 (200 + CORS + manifesto): abrem primeiro. */
@@ -4813,17 +4818,18 @@
       return (p && p.value) || "BR";
     }
     function parseM3u(txt, pais) {
-      var out = [], linhas = String(txt || "").split(/\r?\n/), nome = "", tvg = "";
+      var out = [], linhas = String(txt || "").split(/\r?\n/), nome = "", tvg = "", grupo = "";
       for (var i = 0; i < linhas.length; i++) {
         var l = linhas[i].trim();
         if (l.indexOf("#EXTINF") === 0) {
           var m = l.match(/tvg-id="([^"]*)"/); tvg = m ? m[1] : "";
+          var g = l.match(/group-title="([^"]*)"/); grupo = g ? g[1] : "";
           nome = l.slice(l.lastIndexOf(",") + 1).trim() || "Canal";
         } else if (/^https:\/\//.test(l) && nome) {
           var cp = (tvg.match(/\.([a-z]{2})(?:@|$)/i) || [])[1];
-          out.push({ nome: nome, url: l, pais: cp ? cp.toUpperCase() : "",
+          out.push({ nome: nome, url: l, pais: cp ? cp.toUpperCase() : "", grupo: grupo,
                      geo: /geo-blocked/i.test(nome) ? 1 : 0 });
-          nome = ""; tvg = "";
+          nome = ""; tvg = ""; grupo = "";
         }
       }
       out.sort(function (a, b) {
@@ -4834,6 +4840,35 @@
       var vistos = {}, limpo = [];
       out.forEach(function (c) { if (!vistos[c.url]) { vistos[c.url] = 1; limpo.push(c); } });
       return limpo;
+    }
+    /* Sem canal na categoria: busca a TV daquele país (fechada e
+       aberta) só em fonte pública/legal (playlist pública iptv-org
+       do próprio país, sinal HTTPS). Nunca outro país, nunca
+       credencial/privado. Primeiro tenta a categoria pelo
+       group-title; se não houver, mostra os canais públicos do
+       país avisando que a categoria não tem sinal público agora. */
+    function fallbackPais(cat, pais) {
+      var url = "https://iptv-org.github.io/iptv/countries/" + pais.toLowerCase() + ".m3u";
+      return fetch(url, { cache: "no-cache" })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+        .then(function (txt) {
+          var todos = parseM3u(txt, pais).filter(function (c) {
+            return c.pais === pais || !c.pais;
+          });
+          var mapa = { sports: "sport", carros: "auto", news: "news", movies: "movies",
+            series: "series", music: "music", kids: "kids", documentary: "documentary",
+            comedy: "comedy", religious: "religious", travel: "travel", weather: "weather",
+            cooking: "cooking", science: "science", culture: "culture", outdoor: "outdoor",
+            entertainment: "entertainment", shop: "shop", general: "general" };
+          var alvo = mapa[cat] || cat;
+          var exatos = todos.filter(function (c) {
+            return String(c.grupo || "").toLowerCase().indexOf(alvo) >= 0;
+          });
+          var lista = exatos.length ? exatos : todos;
+          lista.fallbackPais = !exatos.length;
+          lista.categoriaVazia = cat;
+          return lista;
+        });
     }
     function buscarCat(cat, pais) {
       var chave = cat + ":" + pais;
@@ -4874,8 +4909,14 @@
             lista = verif.map(function (c) { return { nome: c[0] + " ✓", url: c[1], pais: c[2], geo: 0 }; })
               .concat(lista.filter(function (c) { return !urlsVerif[c.url]; }));
           }
-          /* Lista vazia = sem canal dessa categoria NESTE país.
-             Nunca completar com outro país. */
+          /* Lista vazia = buscar TV fechada/aberta pública DESTE
+             país. Nunca completar com outro país. */
+          if (!lista.length && cat !== "pais") {
+            return fallbackPais(cat, pais).then(function (fb) {
+              cacheCat[chave] = fb;
+              return fb;
+            }).catch(function () { cacheCat[chave] = lista; return lista; });
+          }
           cacheCat[chave] = lista;
           return lista;
         })
@@ -4951,7 +4992,7 @@
       var pais = codigoPais();
       tvEstado.cat = cat; tvEstado.pais = pais; tvEstado.falhas = 0;
       media.innerHTML =
-        '<div id="mxTvCats" style="display:flex;gap:6px;overflow-x:auto;padding:6px 2px;scrollbar-width:thin"></div>' +
+        '<div id="mxTvCats" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:9px;padding:8px 2px 12px;box-sizing:border-box"></div>' +
         '<h3 id="mxTvStation" style="margin:6px 0">Procurando canais atuais…</h3>' +
         '<div id="mxTvPlayer"></div>' +
         '<div class="row"><button id="mxTvPrev" type="button">‹ Anterior</button>' +
@@ -4962,11 +5003,15 @@
       var bar = document.getElementById("mxTvCats");
       CATS.forEach(function (par) {
         var b = document.createElement("button");
-        b.type = "button"; b.textContent = par[1];
-        b.style.cssText = "white-space:nowrap;border-radius:999px;padding:9px 14px;font-weight:800;cursor:pointer;" +
+        b.type = "button";
+        b.setAttribute("aria-label", "TV " + par[2] + " de " + nomePais());
+        b.innerHTML = '<span style="display:block;font-size:31px;line-height:1.15">' + par[1] + "</span>" +
+          '<span style="display:block;font-size:12.5px;font-weight:900;line-height:1.15;margin-top:3px;overflow-wrap:anywhere">' + par[2] + "</span>";
+        b.style.cssText = "min-width:0;width:100%;min-height:82px;box-sizing:border-box;border-radius:18px;padding:10px 4px;cursor:pointer;color:#fff;" +
+          "background:linear-gradient(145deg," + par[3] + ");box-shadow:0 5px 14px rgba(0,0,0,.35);" +
           (par[0] === cat
-            ? "background:#00e676;color:#04240f;border:2px solid #00e676"
-            : "background:rgba(20,50,70,.85);color:#dff6ff;border:1px solid rgba(124,255,178,.45)");
+            ? "border:3px solid #00e676;outline:2px solid rgba(0,230,118,.45);transform:translateY(-2px)"
+            : "border:1px solid rgba(255,255,255,.28)");
         b.onclick = function () { montarTv(par[0]); };
         bar.appendChild(b);
       });
@@ -4977,10 +5022,13 @@
         if (!document.getElementById("mxTvCats") || tvEstado.cat !== cat) return;
         tvEstado.canais = lista;
         var info = document.getElementById("mxTvInfo");
-        if (info) info.textContent = lista.length + " canais HTTPS atuais • iptv-org • só " +
-          nomePais() + " (" + pais + ")" +
-          (cat === "pais" ? "" : " • categoria " + cat) +
-          " • nenhum canal de outro país • sinal pode variar por região";
+        if (info) info.textContent = lista.fallbackPais
+          ? "Essa categoria não tem sinal público em " + nomePais() + " agora. Mostrando a TV fechada/aberta de " +
+            nomePais() + " com sinal público oficial (iptv-org, HTTPS) — nenhum canal de outro país."
+          : lista.length + " canais HTTPS atuais • iptv-org • só " +
+            nomePais() + " (" + pais + ")" +
+            (cat === "pais" ? "" : " • categoria " + cat) +
+            " • nenhum canal de outro país • sinal pode variar por região";
         list.innerHTML = "";
         lista.slice(0, 150).forEach(function (c, j) {
           var b = document.createElement("button");
@@ -5007,7 +5055,7 @@
           var st0 = document.getElementById("mxTvStation");
           if (st0) st0.textContent = "Sem canal dessa categoria em " + nomePais() + " agora.";
           var er0 = document.getElementById("mxTvErr");
-          if (er0) er0.textContent = "Só entra canal de " + nomePais() + " aqui — nada de outro país. Toca em 🌍 País ou outra categoria.";
+          if (er0) er0.textContent = "Nem TV fechada/aberta de " + nomePais() + " tem sinal público legal agora. Só entra canal de " + nomePais() + " aqui — nada de outro país nem sinal pirata. Toca em 🌍 País ou outra categoria.";
           list.innerHTML = "";
           return;
         }
