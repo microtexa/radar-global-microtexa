@@ -3972,6 +3972,22 @@
     out = out.split(
       "$('link').textContent=connected?'● CONECTADO':active?'◌ CONECTANDO':'○ FORA DO AR'").join(
       "$('link').textContent=active?'● ONLINE NO CANAL 19':connected?'● CONECTADO':'○ FORA DO AR'");
+    /* André 2026-12-28: Walktok travado na tela de entrar ("clico
+       e fica lá entrar no grupo, não sai daquela tela"). Causa:
+       a tela de entrar dependia de clique + áudio; se o áudio
+       pendurava (TV/app), joining ficava preso e clicar de novo
+       não fazia nada. Correção definitiva, na regra dele de
+       27/12 (apertar o walkie entra DIRETO ao vivo): ao abrir o
+       comunicador, entra sozinho no canal 19 com apelido salvo
+       ou André — sem tela de entrar, botão redondo e contagem
+       aparecem na hora. Microfone com timeout: TV sem microfone
+       nunca trava a entrada. */
+    out = out.split(
+      "const input=await _md.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})").join(
+      "const input=await Promise.race([_md.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})," +
+      "new Promise((_,rej)=>setTimeout(()=>rej(Error('mic-lento')),6000))])");
+    out = out.split("draw()\n})()").join(
+      "draw();setTimeout(()=>{try{if(!active)$('enter').onsubmit({preventDefault(){}})}catch{}},60);\n})()");
     if (out.indexOf("__mxWalkiePTT") < 0) out += "<!--__mxWalkiePTT-->";
     return out;
   }
@@ -3991,8 +4007,15 @@
         f.dataset.mxAudioFix = "1";
         return;
       }
-      f.dataset.mxAudioFix = "1";
-      f.srcdoc = remendarSrcdoc(srcdoc);
+      /* Só marca depois de confirmar o remendo aplicado; se algo
+         não casar, a varredura de 800ms tenta de novo em vez de
+         deixar o comunicador sem correção pra sempre. */
+      var remendado = remendarSrcdoc(srcdoc);
+      if (remendado !== srcdoc &&
+          remendado.indexOf("__mxWalkiePTT") >= 0) {
+        f.dataset.mxAudioFix = "1";
+        f.srcdoc = remendado;
+      }
     } catch (e) {}
   }
   function varrer() {
@@ -4036,7 +4059,7 @@
   try {
     if (window.__mxConvidarAtualiza) return;
     window.__mxConvidarAtualiza = true;
-    var VERSAO = "2026-12-28.0840-meu-dia";
+    var VERSAO = "2026-12-28.0855-meu-dia-walktok";
     window.__MX_VERSAO = VERSAO;
     var LINK = "https://microtexa.github.io/radar-global-microtexa/";
     var TEXTO = "Radar Global Microtexa: TVs, rádios, câmeras públicas e walkie-talkie do mundo todo. Entra aí: " + LINK;
@@ -4179,10 +4202,10 @@
     function selo() {
       try {
         var ja = document.getElementById("mxVersao");
-        if (ja) { ja.textContent = "Radar v28/12 Meu Dia"; return; }
+        if (ja) { ja.textContent = "Radar v28/12 Meu Dia + Walktok"; return; }
         var el = document.createElement("div");
         el.id = "mxVersao";
-        el.textContent = "Radar v28/12 Meu Dia";
+        el.textContent = "Radar v28/12 Meu Dia + Walktok";
         el.title = VERSAO;
         el.style.cssText = "position:fixed;left:10px;top:10px;z-index:2147483647;" +
           "background:rgba(6,24,32,.88);color:#7CFFB2;border:1px solid #7CFFB2;" +
