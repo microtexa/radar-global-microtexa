@@ -4122,7 +4122,7 @@
   try {
     if (window.__mxConvidarAtualiza) return;
     window.__mxConvidarAtualiza = true;
-    var VERSAO = "2026-12-29.1125-tv-limpa";
+    var VERSAO = "2026-12-29.1140-sem-selo";
     window.__MX_VERSAO = VERSAO;
     var LINK = "https://microtexa.github.io/radar-global-microtexa/";
     var TEXTO = "Radar Global Microtexa: TVs, rádios, câmeras públicas e walkie-talkie do mundo todo. Entra aí: " + LINK;
@@ -4261,20 +4261,12 @@
       } catch (e) {}
     }, 1500);
 
-    /* Versão visível (cantinho, sem atrapalhar) */
+    /* André 2026-12-29: tirar o selo da frente — cobria o topo/busca.
+       Sem selo visível; só remove qualquer mxVersao antigo que tenha ficado. */
     function selo() {
       try {
         var ja = document.getElementById("mxVersao");
-        if (ja) { ja.textContent = "Radar v29/12 TV limpa"; return; }
-        var el = document.createElement("div");
-        el.id = "mxVersao";
-        el.textContent = "Radar v29/12 TV limpa";
-        el.title = VERSAO;
-        el.style.cssText = "position:fixed;left:10px;top:10px;z-index:2147483647;" +
-          "background:rgba(6,24,32,.88);color:#7CFFB2;border:1px solid #7CFFB2;" +
-          "border-radius:999px;padding:5px 12px;" +
-          "font:800 14px system-ui,sans-serif;pointer-events:none";
-        (document.body || document.documentElement).appendChild(el);
+        if (ja) ja.remove();
       } catch (e) {}
     }
     selo();
