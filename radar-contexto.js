@@ -4122,7 +4122,7 @@
   try {
     if (window.__mxConvidarAtualiza) return;
     window.__mxConvidarAtualiza = true;
-    var VERSAO = "2026-12-29.0830-organic-breezy";
+    var VERSAO = "2026-12-29.1125-tv-limpa";
     window.__MX_VERSAO = VERSAO;
     var LINK = "https://microtexa.github.io/radar-global-microtexa/";
     var TEXTO = "Radar Global Microtexa: TVs, rádios, câmeras públicas e walkie-talkie do mundo todo. Entra aí: " + LINK;
@@ -4265,10 +4265,10 @@
     function selo() {
       try {
         var ja = document.getElementById("mxVersao");
-        if (ja) { ja.textContent = "Radar v29/12 Mapa+Tempo"; return; }
+        if (ja) { ja.textContent = "Radar v29/12 TV limpa"; return; }
         var el = document.createElement("div");
         el.id = "mxVersao";
-        el.textContent = "Radar v29/12 Mapa+Tempo";
+        el.textContent = "Radar v29/12 TV limpa";
         el.title = VERSAO;
         el.style.cssText = "position:fixed;left:10px;top:10px;z-index:2147483647;" +
           "background:rgba(6,24,32,.88);color:#7CFFB2;border:1px solid #7CFFB2;" +
@@ -4991,13 +4991,17 @@
       if (!media || !list) return;
       var pais = codigoPais();
       tvEstado.cat = cat; tvEstado.pais = pais; tvEstado.falhas = 0;
+      /* André 29/12: "Onde eu assisto aqui com tudo isso, tire isso"
+         — grade gigante de categorias cobria a tela e o player ficava
+         embaixo. Agora: player PRIMEIRO (assistir na hora), categorias
+         viram uma fileira fina que rola pro lado, lista depois. */
       media.innerHTML =
-        '<div id="mxTvCats" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:9px;padding:8px 2px 12px;box-sizing:border-box"></div>' +
         '<h3 id="mxTvStation" style="margin:6px 0">Procurando canais atuais…</h3>' +
         '<div id="mxTvPlayer"></div>' +
         '<div class="row"><button id="mxTvPrev" type="button">‹ Anterior</button>' +
         '<button id="mxTvNext" type="button">Próxima ›</button></div>' +
         '<div id="mxTvErr" class="msg" role="status"></div>' +
+        '<div id="mxTvCats" style="display:flex;gap:7px;overflow-x:auto;padding:8px 2px;box-sizing:border-box;-webkit-overflow-scrolling:touch;scrollbar-width:none"></div>' +
         '<small id="mxTvInfo">TV aberta atual • iptv-org • só sinal HTTPS • só ' + nomePais() + '</small>' +
         '<input id="mxTvFind" style="margin:10px 0" placeholder="Buscar canal de " + nomePais() + " nesta categoria">';
       var bar = document.getElementById("mxTvCats");
@@ -5005,15 +5009,16 @@
         var b = document.createElement("button");
         b.type = "button";
         b.setAttribute("aria-label", "TV " + par[2] + " de " + nomePais());
-        b.innerHTML = '<span style="display:block;font-size:31px;line-height:1.15">' + par[1] + "</span>" +
-          '<span style="display:block;font-size:12.5px;font-weight:900;line-height:1.15;margin-top:3px;overflow-wrap:anywhere">' + par[2] + "</span>";
-        b.style.cssText = "min-width:0;width:100%;min-height:82px;box-sizing:border-box;border-radius:18px;padding:10px 4px;cursor:pointer;color:#fff;" +
-          "background:linear-gradient(145deg," + par[3] + ");box-shadow:0 5px 14px rgba(0,0,0,.35);" +
+        b.innerHTML = '<span style="font-size:17px;line-height:1">' + par[1] + "</span> " +
+          '<span style="font-size:13px;font-weight:900;white-space:nowrap">' + par[2] + "</span>";
+        b.style.cssText = "flex:0 0 auto;box-sizing:border-box;border-radius:999px;padding:9px 14px;cursor:pointer;color:#fff;" +
+          "background:linear-gradient(145deg," + par[3] + ");box-shadow:0 3px 9px rgba(0,0,0,.35);" +
           (par[0] === cat
-            ? "border:3px solid #00e676;outline:2px solid rgba(0,230,118,.45);transform:translateY(-2px)"
+            ? "border:3px solid #00e676;outline:2px solid rgba(0,230,118,.45)"
             : "border:1px solid rgba(255,255,255,.28)");
         b.onclick = function () { montarTv(par[0]); };
         bar.appendChild(b);
+        if (par[0] === cat) setTimeout(function(){ try{ b.scrollIntoView({inline:"center",block:"nearest"}); }catch(e){} }, 50);
       });
       document.getElementById("mxTvPrev").onclick = function () { tocar(tvEstado.idx - 1, true); };
       document.getElementById("mxTvNext").onclick = function () { tocar(tvEstado.idx + 1, true); };
