@@ -4122,7 +4122,7 @@
   try {
     if (window.__mxConvidarAtualiza) return;
     window.__mxConvidarAtualiza = true;
-    var VERSAO = "2026-12-29.1140-sem-selo";
+    var VERSAO = "2026-12-29.1145-botoes-livres";
     window.__MX_VERSAO = VERSAO;
     var LINK = "https://microtexa.github.io/radar-global-microtexa/";
     var TEXTO = "Radar Global Microtexa: TVs, rádios, câmeras públicas e walkie-talkie do mundo todo. Entra aí: " + LINK;
@@ -4367,9 +4367,9 @@
       "#mxDia input{background:#02141f;color:#fff;border:1px solid #2e7d5b;border-radius:10px;" +
       "padding:10px;font-size:16px;max-width:100%}" +
       "#mxDia li{margin:6px 0}#mxDia .mini{font-size:13px;color:#bfe9d2}" +
-      "#mxDiaBtn{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:2147483001;" +
+      "#mxDiaBtn{position:fixed;left:50%;transform:translateX(-50%);bottom:10px;z-index:2147483001;transition:opacity .25s,transform .25s;" +
       "background:linear-gradient(135deg,#0a5c36,#b8860b);color:#fff;border:1px solid rgba(255,228,94,.8);" +
-      "border-radius:999px;padding:13px 26px;font:800 17px system-ui,sans-serif;cursor:pointer;" +
+      "border-radius:999px;padding:9px 16px;font:800 14px system-ui,sans-serif;cursor:pointer;white-space:nowrap;" +
       "box-shadow:0 8px 28px rgba(0,0,0,.55);letter-spacing:.02em}" +
       "#mxSplash{position:fixed;inset:0;z-index:2147483002;display:flex;align-items:center;justify-content:center;" +
       "background:radial-gradient(ellipse at 50% 30%,#0b3d5c 0%,#04121c 55%,#02140c 100%);color:#eafff2;" +
@@ -5161,13 +5161,13 @@
 
     var css = document.createElement("style");
     css.textContent =
-      "#mxMapaBtn,#mxTempoBtn{position:fixed;bottom:14px;z-index:2147483001;" +
+      "#mxMapaBtn,#mxTempoBtn{position:fixed;bottom:10px;z-index:2147483001;transition:opacity .25s,transform .25s;" +
       "color:#fff;border:1px solid rgba(255,228,94,.8);border-radius:999px;" +
-      "padding:13px 20px;font:800 16px system-ui,sans-serif;cursor:pointer;" +
+      "padding:9px 13px;font:800 14px system-ui,sans-serif;cursor:pointer;white-space:nowrap;" +
       "box-shadow:0 8px 28px rgba(0,0,0,.55)}" +
       "#mxMapaBtn{left:12px;background:linear-gradient(135deg,#0b4f7c,#0a5c36)}" +
       "#mxTempoBtn{right:12px;background:linear-gradient(135deg,#b8860b,#0b4f7c)}" +
-      "@media(max-width:640px){#mxMapaBtn,#mxTempoBtn{padding:11px 13px;font-size:14px;bottom:70px}}" +
+      "@media(max-width:640px){#mxMapaBtn,#mxTempoBtn{padding:8px 10px;font-size:13px;bottom:10px}#mxDiaBtn{padding:8px 12px;font-size:13px}}" +
       "#mxMT{position:fixed;inset:0;z-index:2147483003;overflow:auto;color:#eafff2;" +
       "background:linear-gradient(160deg,#04121c,#06283a 55%,#04331f);" +
       "font-family:system-ui,sans-serif;padding:16px 14px 90px}" +
@@ -5847,5 +5847,57 @@
     }
     porBotoes();
     setInterval(porBotoes, 3000);
+  } catch (e) {}
+})();
+
+/* Botões livres (2026-12-29, André: "fica na frente em qualquer
+   tela, tem que remover"): Mapa/Meu Dia/Tempo viram uma fileira
+   fina embaixo e SOMEM sozinhos quando qualquer painel/tela está
+   aberto (país/TV/busca, modal, Meu Dia, Mapa/Tempo) ou quando
+   um campo de texto está em uso. Fechou o painel, eles voltam.
+   Nada fica na frente do conteúdo. */
+(function () {
+  "use strict";
+  try {
+    if (window.__mxBotoesLivres) return;
+    window.__mxBotoesLivres = true;
+    var css = document.createElement("style");
+    css.textContent =
+      "html.mxBotoesOcultos #mxMapaBtn,html.mxBotoesOcultos #mxTempoBtn" +
+      "{opacity:0;pointer-events:none;transform:translateY(10px)}" +
+      "html.mxBotoesOcultos #mxDiaBtn" +
+      "{opacity:0;pointer-events:none;transform:translate(-50%,10px)}";
+    (document.head || document.documentElement).appendChild(css);
+    function visivelGrande(el) {
+      if (!el) return false;
+      var st = window.getComputedStyle(el);
+      if (st.display === "none" || st.visibility === "hidden") return false;
+      var r = el.getBoundingClientRect();
+      return r.width > window.innerWidth * 0.6 &&
+             r.height > window.innerHeight * 0.38 &&
+             r.bottom > window.innerHeight * 0.7 &&
+             (el.textContent || "").trim().length > 20;
+    }
+    function painelAberto() {
+      var ae = document.activeElement;
+      if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName || "")) return true;
+      var ids = ["mxDia", "mxMT", "mxSplash", "mxmodal", "content", "area"];
+      for (var i = 0; i < ids.length; i++) {
+        if (visivelGrande(document.getElementById(ids[i]))) return true;
+      }
+      return false;
+    }
+    function conferir() {
+      try {
+        document.documentElement.classList.toggle(
+          "mxBotoesOcultos", painelAberto());
+      } catch (e) {}
+    }
+    conferir();
+    setInterval(conferir, 400);
+    document.addEventListener("focusin", conferir, true);
+    document.addEventListener("focusout", function () {
+      setTimeout(conferir, 150);
+    }, true);
   } catch (e) {}
 })();
