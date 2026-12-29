@@ -4122,7 +4122,7 @@
   try {
     if (window.__mxConvidarAtualiza) return;
     window.__mxConvidarAtualiza = true;
-    var VERSAO = "2026-12-28.1030-tv-categorias-bonitas";
+    var VERSAO = "2026-12-29.0830-organic-breezy";
     window.__MX_VERSAO = VERSAO;
     var LINK = "https://microtexa.github.io/radar-global-microtexa/";
     var TEXTO = "Radar Global Microtexa: TVs, rádios, câmeras públicas e walkie-talkie do mundo todo. Entra aí: " + LINK;
@@ -4265,10 +4265,10 @@
     function selo() {
       try {
         var ja = document.getElementById("mxVersao");
-        if (ja) { ja.textContent = "Radar v28/12 TV bonita"; return; }
+        if (ja) { ja.textContent = "Radar v29/12 Mapa+Tempo"; return; }
         var el = document.createElement("div");
         el.id = "mxVersao";
-        el.textContent = "Radar v28/12 TV bonita";
+        el.textContent = "Radar v29/12 Mapa+Tempo";
         el.title = VERSAO;
         el.style.cssText = "position:fixed;left:10px;top:10px;z-index:2147483647;" +
           "background:rgba(6,24,32,.88);color:#7CFFB2;border:1px solid #7CFFB2;" +
@@ -5124,5 +5124,731 @@
         });
       } catch (e) {}
     }, 200);
+  } catch (e) {}
+})();
+
+/* Mapa + Tempo (2026-12-29, pedido do André): juntar o melhor do
+   Organic Maps e do Breezy Weather no Radar, pelas FONTES abertas.
+   - Organic Maps (github.com/organicmaps/organicmaps, código
+     Apache-2.0; arquivos de mapa .mwm têm licença própria e NÃO são
+     embutidos aqui): o Radar usa a mesma base, OpenStreetMap
+     (© OpenStreetMap contributors, ODbL), via Nominatim (busca e
+     lugares) e OSRM público routing.openstreetmap.de (rotas
+     carro/bicicleta/a pé). Favoritos com exportar/importar
+     GPX/KML/GeoJSON, como nos marcadores do Organic. Mapa offline
+     de verdade (baixar a região) é no aplicativo Organic Maps —
+     links Android/iOS/macOS/Linux dentro do painel.
+   - Breezy Weather (github.com/breezy-weather/breezy-weather,
+     LGPL-3.0 — nenhum código copiado, só o conceito): tempo de
+     várias fontes grátis sem chave — Open-Meteo (previsão até 16
+     dias, hora a hora, chuva na próxima hora, UV, nascer/pôr do
+     sol), Open-Meteo Air Quality (qualidade do ar/pólen onde há
+     dado) e MET Norway (comparação de fonte). Alerta oficial
+     continua INMET/Defesa Civil; sem dado = "sem dado", nunca
+     inventado. Último resultado fica em cache no aparelho pra
+     abrir mesmo sem internet (com a hora do dado).
+   Módulo por cima do núcleo: não mexe em globo/TV/rádio/Walktok/
+   Meu Dia/abertura/Atualizar. Botões embaixo: Mapa (esquerda) e
+   Tempo (direita); Meu Dia continua no meio. */
+(function () {
+  "use strict";
+  try {
+    if (window.__mxMapaTempo) return;
+    window.__mxMapaTempo = true;
+
+    var centro = { nome: "Itajaí/SC", lat: -26.91, lon: -48.67 };
+    try {
+      var salva = JSON.parse(localStorage.getItem("mxMeuDiaCidade") || "null");
+      if (salva && salva.lat) centro = salva;
+    } catch (e) {}
+
+    var css = document.createElement("style");
+    css.textContent =
+      "#mxMapaBtn,#mxTempoBtn{position:fixed;bottom:14px;z-index:2147483001;" +
+      "color:#fff;border:1px solid rgba(255,228,94,.8);border-radius:999px;" +
+      "padding:13px 20px;font:800 16px system-ui,sans-serif;cursor:pointer;" +
+      "box-shadow:0 8px 28px rgba(0,0,0,.55)}" +
+      "#mxMapaBtn{left:12px;background:linear-gradient(135deg,#0b4f7c,#0a5c36)}" +
+      "#mxTempoBtn{right:12px;background:linear-gradient(135deg,#b8860b,#0b4f7c)}" +
+      "@media(max-width:640px){#mxMapaBtn,#mxTempoBtn{padding:11px 13px;font-size:14px;bottom:70px}}" +
+      "#mxMT{position:fixed;inset:0;z-index:2147483003;overflow:auto;color:#eafff2;" +
+      "background:linear-gradient(160deg,#04121c,#06283a 55%,#04331f);" +
+      "font-family:system-ui,sans-serif;padding:16px 14px 90px}" +
+      "#mxMT .cx{max-width:980px;margin:0 auto}" +
+      "#mxMT h1{font-size:clamp(24px,5vw,40px);margin:4px 0}" +
+      "#mxMT .sub{color:#9fe8c0;font-weight:700;margin-bottom:12px}" +
+      "#mxMT .card{background:rgba(255,255,255,.07);border:1px solid rgba(124,255,178,.35);" +
+      "border-radius:18px;padding:16px;margin:0 0 12px}" +
+      "#mxMT .card h2{font-size:19px;margin:0 0 8px}" +
+      "#mxMT .big{font-size:44px;font-weight:900;line-height:1}" +
+      "#mxMT button,#mxMT a.bt{display:inline-block;background:#0a5c36;color:#fff;border:0;" +
+      "border-radius:999px;padding:11px 17px;font:800 15px system-ui,sans-serif;" +
+      "text-decoration:none;cursor:pointer;margin:4px 4px 0 0}" +
+      "#mxMT button:focus,#mxMT a.bt:focus{outline:3px solid #ffe45e}" +
+      "#mxMT .amarelo{background:#b8860b}#mxMT .azul{background:#0b4f7c}" +
+      "#mxMT .vermelho{background:#8c2b2b}" +
+      "#mxMT .aba{opacity:.65}#mxMT .aba.on{opacity:1;outline:3px solid #ffe45e}" +
+      "#mxMT input,#mxMT select{background:#02141f;color:#fff;border:1px solid #2e7d5b;" +
+      "border-radius:10px;padding:11px;font-size:16px;max-width:100%}" +
+      "#mxMT .mini{font-size:13px;color:#bfe9d2}" +
+      "#mxMT .item{display:block;width:100%;text-align:left;background:rgba(255,255,255,.06);" +
+      "border:1px solid rgba(124,255,178,.3);border-radius:14px;padding:12px;margin:6px 0}" +
+      "#mxMT .cats{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px}" +
+      "#mxMT .cats button{margin:0;border-radius:16px;padding:14px 6px;min-height:76px}" +
+      "#mxMT iframe{width:100%;height:340px;border:0;border-radius:14px;background:#dbeafe}" +
+      "#mxMT .grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}" +
+      "#mxMT .num{font-size:26px;font-weight:900}" +
+      "#mxMT .dia{display:flex;justify-content:space-between;gap:8px;padding:8px 2px;" +
+      "border-bottom:1px solid rgba(255,255,255,.12)}" +
+      "#mxMT canvas{width:100%;height:150px;background:rgba(0,0,0,.25);border-radius:12px}";
+    (document.head || document.documentElement).appendChild(css);
+
+    function el(tag, cls, txt) {
+      var e = document.createElement(tag);
+      if (cls) e.className = cls;
+      if (txt != null) e.textContent = txt;
+      return e;
+    }
+    function distKm(a, b, c, d) {
+      var R = 6371, p = Math.PI / 180;
+      var x = Math.sin((c - a) * p / 2), y = Math.sin((d - b) * p / 2);
+      var h = x * x + Math.cos(a * p) * Math.cos(c * p) * y * y;
+      return 2 * R * Math.asin(Math.sqrt(h));
+    }
+    function fmtDist(km) {
+      return km < 1 ? Math.round(km * 1000) + " m" : km.toFixed(1).replace(".", ",") + " km";
+    }
+    function cacheGrava(chave, dados) {
+      try {
+        localStorage.setItem("mxCache_" + chave,
+          JSON.stringify({ quando: Date.now(), dados: dados }));
+      } catch (e) {}
+    }
+    function cacheLe(chave) {
+      try { return JSON.parse(localStorage.getItem("mxCache_" + chave) || "null"); }
+      catch (e) { return null; }
+    }
+    function horaCache(c) {
+      return c ? new Date(c.quando).toLocaleString("pt-BR") : "";
+    }
+    function favoritos() {
+      try { return JSON.parse(localStorage.getItem("mxFavoritos") || "[]"); }
+      catch (e) { return []; }
+    }
+    function gravaFavoritos(f) {
+      try { localStorage.setItem("mxFavoritos", JSON.stringify(f)); } catch (e) {}
+    }
+    function baixar(nome, texto, tipo) {
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([texto], { type: tipo }));
+      a.download = nome;
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 800);
+    }
+    function escXml(s) {
+      return String(s).replace(/[<>&'"]/g, function (c) {
+        return { "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" }[c];
+      });
+    }
+
+    var tela = null, abaAtual = "mapa";
+    function fechar() { if (tela) { tela.remove(); tela = null; } }
+    function abrir(aba) {
+      abaAtual = aba;
+      fechar();
+      tela = el("div"); tela.id = "mxMT";
+      var cx = el("div", "cx"); tela.appendChild(cx);
+      cx.appendChild(el("h1", null, aba === "mapa" ? "🗺️ Mapa e lugares" : "🌦️ Tempo completo"));
+      var sub = el("div", "sub",
+        centro.nome + " · " + centro.lat.toFixed(4) + ", " + centro.lon.toFixed(4) +
+        " · fontes abertas, sem chave");
+      cx.appendChild(sub);
+      var abas = el("div");
+      [["mapa", "🗺️ Mapa (Organic/OSM)"], ["tempo", "🌦️ Tempo (Breezy/fontes)"]].forEach(function (par) {
+        var b = el("button", "aba" + (aba === par[0] ? " on" : ""), par[1]);
+        b.onclick = function () { abrir(par[0]); };
+        abas.appendChild(b);
+      });
+      var fecharBt = el("button", "vermelho", "✖ Fechar");
+      fecharBt.onclick = fechar;
+      abas.appendChild(fecharBt);
+      cx.appendChild(abas);
+      var corpo = el("div"); corpo.style.marginTop = "12px"; cx.appendChild(corpo);
+      document.body.appendChild(tela);
+      if (aba === "mapa") montarMapa(corpo); else montarTempo(corpo);
+    }
+
+    /* ---------- MAPA (Organic Maps / OpenStreetMap) ---------- */
+    function montarMapa(corpo) {
+      var cBusca = el("section", "card");
+      cBusca.appendChild(el("h2", null, "🔎 Buscar lugar no mundo todo"));
+      var inp = el("input"); inp.placeholder = "Cidade, rua, hospital, posto…";
+      inp.style.width = "min(520px,100%)";
+      var btBuscar = el("button", "amarelo", "Buscar");
+      var btLocal = el("button", "azul", "📍 Minha localização");
+      var res = el("div");
+      cBusca.appendChild(inp); cBusca.appendChild(btBuscar); cBusca.appendChild(btLocal);
+      cBusca.appendChild(res);
+      cBusca.appendChild(el("div", "mini",
+        "Busca: Nominatim/OpenStreetMap (© OpenStreetMap contributors, ODbL). " +
+        "Toca num resultado pra virar o centro do mapa, do tempo e dos lugares perto."));
+      corpo.appendChild(cBusca);
+
+      function buscar() {
+        var q = inp.value.trim();
+        if (!q) return;
+        res.textContent = "Buscando…";
+        fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=8" +
+          "&accept-language=pt-BR&q=" + encodeURIComponent(q))
+          .then(function (r) { return r.json(); })
+          .then(function (lista) {
+            cacheGrava("busca", lista);
+            mostrarResultados(lista, "");
+          })
+          .catch(function () {
+            var c = cacheLe("busca");
+            if (c) mostrarResultados(c.dados, "Sem internet — última busca guardada (" + horaCache(c) + "):");
+            else res.textContent = "Sem dado agora (sem internet?). Tenta de novo já já.";
+          });
+      }
+      function mostrarResultados(lista, aviso) {
+        res.innerHTML = "";
+        if (aviso) res.appendChild(el("div", "mini", aviso));
+        if (!lista || !lista.length) { res.appendChild(el("div", null, "Nada achado com esse nome.")); return; }
+        lista.forEach(function (item) {
+          var b = el("button", "item", "📍 " + item.display_name);
+          b.onclick = function () {
+            centro = { nome: (item.name || item.display_name.split(",")[0]),
+              lat: parseFloat(item.lat), lon: parseFloat(item.lon) };
+            try { localStorage.setItem("mxMeuDiaCidade", JSON.stringify(centro)); } catch (e) {}
+            abrir("mapa");
+          };
+          res.appendChild(b);
+        });
+      }
+      btBuscar.onclick = buscar;
+      inp.onkeydown = function (ev) { if (ev.key === "Enter") buscar(); };
+      btLocal.onclick = function () {
+        if (!navigator.geolocation) { res.textContent = "Este aparelho não tem localização."; return; }
+        res.textContent = "Pegando localização…";
+        navigator.geolocation.getCurrentPosition(function (p) {
+          centro = { nome: "Minha localização", lat: p.coords.latitude, lon: p.coords.longitude };
+          try { localStorage.setItem("mxMeuDiaCidade", JSON.stringify(centro)); } catch (e) {}
+          abrir("mapa");
+        }, function () { res.textContent = "Localização negada — segue em " + centro.nome + "."; },
+        { timeout: 8000 });
+      };
+
+      var cMapa = el("section", "card");
+      cMapa.appendChild(el("h2", null, "🗺️ " + centro.nome));
+      var d = 0.045;
+      var frame = document.createElement("iframe");
+      frame.loading = "lazy";
+      frame.title = "Mapa OpenStreetMap de " + centro.nome;
+      frame.src = "https://www.openstreetmap.org/export/embed.html?bbox=" +
+        (centro.lon - d) + "," + (centro.lat - d) + "," + (centro.lon + d) + "," + (centro.lat + d) +
+        "&layer=mapnik&marker=" + centro.lat + "," + centro.lon;
+      cMapa.appendChild(frame);
+      function linkBt(txt, href, cls) {
+        var a = el("a", "bt" + (cls ? " " + cls : ""), txt);
+        a.href = href; a.target = "_blank"; a.rel = "noopener";
+        cMapa.appendChild(a); return a;
+      }
+      linkBt("🌍 Abrir no OpenStreetMap",
+        "https://www.openstreetmap.org/#map=14/" + centro.lat + "/" + centro.lon);
+      linkBt("🧭 Abrir no app de mapas (geo:)",
+        "geo:" + centro.lat + "," + centro.lon + "?q=" + centro.lat + "," + centro.lon +
+        "(" + encodeURIComponent(centro.nome) + ")", "azul");
+      var btFav = el("button", "amarelo", "⭐ Guardar nos favoritos");
+      btFav.onclick = function () {
+        var f = favoritos();
+        f.push({ nome: centro.nome, lat: centro.lat, lon: centro.lon });
+        gravaFavoritos(f); abrir("mapa");
+      };
+      cMapa.appendChild(btFav);
+      var btTempoAqui = el("button", null, "🌦️ Tempo daqui");
+      btTempoAqui.onclick = function () { abrir("tempo"); };
+      cMapa.appendChild(btTempoAqui);
+      cMapa.appendChild(el("div", "mini", "Mapa © OpenStreetMap contributors (ODbL)."));
+      corpo.appendChild(cMapa);
+
+      /* Lugares perto (POI do OSM) */
+      var cPoi = el("section", "card");
+      cPoi.appendChild(el("h2", null, "📌 Lugares perto de " + centro.nome));
+      var raio = el("select");
+      [[2, "até 2 km"], [5, "até 5 km"], [10, "até 10 km"]].forEach(function (par) {
+        var o = el("option", null, par[1]); o.value = par[0]; raio.appendChild(o);
+      });
+      raio.value = "5";
+      cPoi.appendChild(raio);
+      var cats = el("div", "cats"); cats.style.marginTop = "10px";
+      var poiRes = el("div");
+      var CATEGORIAS = [
+        ["⛽ Posto", "fuel station"], ["🏥 Hospital", "hospital"],
+        ["💊 Farmácia", "pharmacy"], ["🛒 Mercado", "supermarket"],
+        ["🍽️ Restaurante", "restaurant"], ["🅿️ Estacionamento", "parking"],
+        ["🚌 Ônibus", "bus stop"], ["🏧 Banco/Caixa", "bank"],
+        ["🏫 Escola", "school"], ["🚓 Polícia", "police"],
+        ["🔌 Recarga elétrica", "charging station"], ["🏨 Hotel", "hotel"]
+      ];
+      CATEGORIAS.forEach(function (par) {
+        var b = el("button", "azul", par[0]);
+        b.onclick = function () { buscarPoi(par[0], par[1]); };
+        cats.appendChild(b);
+      });
+      cPoi.appendChild(cats); cPoi.appendChild(poiRes);
+      cPoi.appendChild(el("div", "mini",
+        "Lugares do OpenStreetMap (a mesma base do Organic Maps). Nome pode vir vazio no OSM — aí mostro o endereço."));
+      corpo.appendChild(cPoi);
+
+      function buscarPoi(rotulo, termo) {
+        var r = parseFloat(raio.value) || 5;
+        var dLat = r / 111, dLon = r / (111 * Math.max(0.2, Math.cos(centro.lat * Math.PI / 180)));
+        poiRes.textContent = "Buscando " + rotulo + "…";
+        var url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=30" +
+          "&accept-language=pt-BR&q=" + encodeURIComponent(termo) +
+          "&viewbox=" + (centro.lon - dLon) + "," + (centro.lat + dLat) + "," +
+          (centro.lon + dLon) + "," + (centro.lat - dLat) + "&bounded=1";
+        fetch(url).then(function (resp) { return resp.json(); })
+          .then(function (lista) {
+            cacheGrava("poi", { rotulo: rotulo, lista: lista });
+            mostrarPoi(rotulo, lista, "");
+          })
+          .catch(function () {
+            var c = cacheLe("poi");
+            if (c) mostrarPoi(c.dados.rotulo, c.dados.lista,
+              "Sem internet — últimos lugares guardados (" + horaCache(c) + "):");
+            else poiRes.textContent = "Sem dado agora (sem internet?). Tenta de novo já já.";
+          });
+      }
+      function mostrarPoi(rotulo, lista, aviso) {
+        poiRes.innerHTML = "";
+        if (aviso) poiRes.appendChild(el("div", "mini", aviso));
+        var itens = (lista || []).map(function (item) {
+          return { item: item, km: distKm(centro.lat, centro.lon,
+            parseFloat(item.lat), parseFloat(item.lon)) };
+        }).sort(function (a, b) { return a.km - b.km; });
+        if (!itens.length) {
+          poiRes.appendChild(el("div", null,
+            "Nenhum " + rotulo + " mapeado nesse raio no OpenStreetMap. Aumenta o raio ou busca pelo nome."));
+          return;
+        }
+        itens.slice(0, 20).forEach(function (x) {
+          var nome = x.item.name || x.item.display_name.split(",").slice(0, 2).join(",");
+          var b = el("button", "item", rotulo.split(" ")[0] + " " + nome + " · " + fmtDist(x.km));
+          b.onclick = function () {
+            centro = { nome: nome, lat: parseFloat(x.item.lat), lon: parseFloat(x.item.lon) };
+            try { localStorage.setItem("mxMeuDiaCidade", JSON.stringify(centro)); } catch (e) {}
+            abrir("mapa");
+          };
+          poiRes.appendChild(b);
+        });
+      }
+
+      /* Rota (OSRM público) */
+      var cRota = el("section", "card");
+      cRota.appendChild(el("h2", null, "🧭 Rota da minha localização até " + centro.nome));
+      var perfil = el("select");
+      [["routed-car", "🚗 Carro"], ["routed-bike", "🚲 Bicicleta"], ["routed-foot", "🚶 A pé"]]
+        .forEach(function (par) {
+          var o = el("option", null, par[1]); o.value = par[0]; perfil.appendChild(o);
+        });
+      var btRota = el("button", "amarelo", "Traçar rota");
+      var rotaRes = el("div");
+      cRota.appendChild(perfil); cRota.appendChild(btRota); cRota.appendChild(rotaRes);
+      cRota.appendChild(el("div", "mini",
+        "Rota OSRM/OpenStreetMap (routing.openstreetmap.de), sem trânsito ao vivo. " +
+        "Navegação curva a curva com voz e mapa offline: aplicativo Organic Maps (embaixo)."));
+      corpo.appendChild(cRota);
+      btRota.onclick = function () {
+        if (!navigator.geolocation) { rotaRes.textContent = "Este aparelho não tem localização."; return; }
+        rotaRes.textContent = "Pegando localização e traçando…";
+        navigator.geolocation.getCurrentPosition(function (p) {
+          var url = "https://routing.openstreetmap.de/" + perfil.value +
+            "/route/v1/driving/" + p.coords.longitude + "," + p.coords.latitude +
+            ";" + centro.lon + "," + centro.lat + "?overview=false&steps=true";
+          fetch(url).then(function (r) { return r.json(); }).then(function (d) {
+            rotaRes.innerHTML = "";
+            if (!d.routes || !d.routes.length) {
+              rotaRes.textContent = "Sem rota achada pra esse destino/perfil.";
+              return;
+            }
+            var rota = d.routes[0];
+            rotaRes.appendChild(el("div", "num",
+              fmtDist(rota.distance / 1000) + " · " +
+              Math.round(rota.duration / 60) + " min"));
+            var passos = ((rota.legs || [])[0] || {}).steps || [];
+            passos.slice(0, 14).forEach(function (s, i) {
+              var m = s.maneuver || {};
+              rotaRes.appendChild(el("div", null,
+                (i + 1) + ". " + (m.type || "") + (m.modifier ? " " + m.modifier : "") +
+                (s.name ? " — " + s.name : "") + " (" + fmtDist((s.distance || 0) / 1000) + ")"));
+            });
+            if (passos.length > 14)
+              rotaRes.appendChild(el("div", "mini", "… e mais " + (passos.length - 14) + " trechos."));
+          }).catch(function () {
+            rotaRes.textContent = "Sem dado de rota agora (sem internet?).";
+          });
+        }, function () { rotaRes.textContent = "Localização negada — sem origem não traço rota."; },
+        { timeout: 8000 });
+      };
+
+      /* Favoritos + exportar/importar */
+      var cFav = el("section", "card");
+      cFav.appendChild(el("h2", null, "⭐ Favoritos (marcadores)"));
+      var favs = favoritos();
+      if (!favs.length) cFav.appendChild(el("div", null, "Nenhum favorito ainda. Busca um lugar e toca em Guardar."));
+      favs.forEach(function (f, i) {
+        var linha = el("div");
+        var b = el("button", "item", "⭐ " + f.nome + " · " + fmtDist(distKm(centro.lat, centro.lon, f.lat, f.lon)));
+        b.style.width = "calc(100% - 64px)"; b.style.display = "inline-block";
+        b.onclick = function () {
+          centro = { nome: f.nome, lat: f.lat, lon: f.lon };
+          try { localStorage.setItem("mxMeuDiaCidade", JSON.stringify(centro)); } catch (e) {}
+          abrir("mapa");
+        };
+        var x = el("button", "vermelho", "✖");
+        x.onclick = function () { var g = favoritos(); g.splice(i, 1); gravaFavoritos(g); abrir("mapa"); };
+        linha.appendChild(b); linha.appendChild(x);
+        cFav.appendChild(linha);
+      });
+      var btGpx = el("button", "azul", "⬇ Exportar GPX");
+      btGpx.onclick = function () {
+        var pts = favoritos().map(function (f) {
+          return '<wpt lat="' + f.lat + '" lon="' + f.lon + '"><name>' + escXml(f.nome) + "</name></wpt>";
+        }).join("");
+        baixar("radar-favoritos.gpx",
+          '<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="Radar Global Microtexa">' + pts + "</gpx>",
+          "application/gpx+xml");
+      };
+      var btKml = el("button", "azul", "⬇ Exportar KML");
+      btKml.onclick = function () {
+        var pts = favoritos().map(function (f) {
+          return "<Placemark><name>" + escXml(f.nome) + "</name><Point><coordinates>" +
+            f.lon + "," + f.lat + ",0</coordinates></Point></Placemark>";
+        }).join("");
+        baixar("radar-favoritos.kml",
+          '<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document>' + pts + "</Document></kml>",
+          "application/vnd.google-earth.kml+xml");
+      };
+      var btGeo = el("button", "azul", "⬇ Exportar GeoJSON");
+      btGeo.onclick = function () {
+        baixar("radar-favoritos.geojson", JSON.stringify({ type: "FeatureCollection",
+          features: favoritos().map(function (f) {
+            return { type: "Feature", properties: { name: f.nome },
+              geometry: { type: "Point", coordinates: [f.lon, f.lat] } };
+          }) }, null, 2), "application/geo+json");
+      };
+      var arq = el("input"); arq.type = "file"; arq.accept = ".gpx,.kml,.geojson,.json";
+      arq.onchange = function () {
+        var file = arq.files && arq.files[0];
+        if (!file) return;
+        file.text().then(function (txt) {
+          var novos = [], m;
+          var reGpx = /<(?:wpt|trkpt|rtept)[^>]*lat="([\d.-]+)"[^>]*lon="([\d.-]+)"/g;
+          while ((m = reGpx.exec(txt))) novos.push({ nome: "Importado", lat: +m[1], lon: +m[2] });
+          if (!novos.length) {
+            var reKml = /<coordinates>\s*([\d.-]+),([\d.-]+)/g;
+            while ((m = reKml.exec(txt))) novos.push({ nome: "Importado", lat: +m[2], lon: +m[1] });
+          }
+          if (!novos.length) {
+            try {
+              (JSON.parse(txt).features || []).forEach(function (f) {
+                if (f.geometry && f.geometry.type === "Point")
+                  novos.push({ nome: (f.properties || {}).name || "Importado",
+                    lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] });
+              });
+            } catch (e) {}
+          }
+          if (novos.length) { gravaFavoritos(favoritos().concat(novos)); abrir("mapa"); }
+          else alert("Não achei pontos nesse arquivo (GPX/KML/GeoJSON).");
+        });
+      };
+      cFav.appendChild(btGpx); cFav.appendChild(btKml); cFav.appendChild(btGeo);
+      cFav.appendChild(el("div", "mini", "Importar marcadores/trilha (GPX, KML ou GeoJSON — igual ao Organic Maps):"));
+      cFav.appendChild(arq);
+      corpo.appendChild(cFav);
+
+      /* Organic Maps em outros aparelhos + offline de verdade */
+      var cApp = el("section", "card");
+      cApp.appendChild(el("h2", null, "📱 Organic Maps em outros aparelhos (offline de verdade)"));
+      cApp.appendChild(el("div", null,
+        "Sim: além do Android, tem iPhone/iPad, macOS e Linux. É nele que baixa o mapa da região " +
+        "e navega sem internet, com voz. O Radar usa a mesma base (OpenStreetMap) online + cache; " +
+        "os arquivos de mapa do Organic têm licença própria, por isso não vão embutidos aqui."));
+      [["🤖 Android (Google Play)", "https://play.google.com/store/apps/details?id=app.organicmaps"],
+       ["🤖 Android (F-Droid)", "https://f-droid.org/en/packages/app.organicmaps/"],
+       ["🍎 iPhone/iPad/macOS", "https://apps.apple.com/app/organic-maps/id1567437057"],
+       ["🐧 Linux e código-fonte (GitHub)", "https://github.com/organicmaps/organicmaps"],
+       ["⬇ Release Android que tu mandaste", "https://github.com/organicmaps/organicmaps/releases/tag/2026.12.26-2-android"]
+      ].forEach(function (par) {
+        var a = el("a", "bt azul", par[0]);
+        a.href = par[1]; a.target = "_blank"; a.rel = "noopener";
+        cApp.appendChild(a);
+      });
+      corpo.appendChild(cApp);
+    }
+
+    /* ---------- TEMPO (Breezy Weather / fontes abertas) ---------- */
+    function tempoNome(c) {
+      if (c === 0) return "☀️ Céu limpo";
+      if (c <= 2) return "🌤️ Poucas nuvens";
+      if (c === 3) return "☁️ Nublado";
+      if (c === 45 || c === 48) return "🌫️ Neblina";
+      if (c >= 51 && c <= 57) return "🌦️ Garoa";
+      if (c >= 61 && c <= 67) return "🌧️ Chuva";
+      if (c >= 71 && c <= 77) return "❄️ Neve";
+      if (c >= 80 && c <= 82) return "🌧️ Pancadas de chuva";
+      if (c >= 95) return "⛈️ Tempestade";
+      return "🌡️ Tempo";
+    }
+    function bussola(graus) {
+      if (graus == null) return "";
+      var dirs = ["N", "NE", "L", "SE", "S", "SO", "O", "NO"];
+      return dirs[Math.round(graus / 45) % 8];
+    }
+    function montarTempo(corpo) {
+      var caixa = el("div", null, "Buscando o tempo de " + centro.nome + "…");
+      corpo.appendChild(caixa);
+      var lat = centro.lat, lon = centro.lon;
+      var urlForecast = "https://api.open-meteo.com/v1/forecast?latitude=" + lat +
+        "&longitude=" + lon +
+        "&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day," +
+        "precipitation,weather_code,cloud_cover,pressure_msl,wind_speed_10m," +
+        "wind_direction_10m,wind_gusts_10m" +
+        "&minutely_15=precipitation" +
+        "&hourly=temperature_2m,precipitation_probability,precipitation,weather_code" +
+        "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset," +
+        "uv_index_max,precipitation_sum,precipitation_probability_max,wind_speed_10m_max" +
+        "&forecast_days=16&timezone=auto";
+      var urlAr = "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=" + lat +
+        "&longitude=" + lon +
+        "&current=european_aqi,us_aqi,pm2_5,pm10,ozone,grass_pollen,birch_pollen,ragweed_pollen" +
+        "&timezone=auto";
+      var urlMet = "https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=" +
+        lat.toFixed(4) + "&lon=" + lon.toFixed(4);
+      function pega(url) {
+        return fetch(url).then(function (r) { return r.json(); }).catch(function () { return null; });
+      }
+      Promise.all([pega(urlForecast), pega(urlAr), pega(urlMet)]).then(function (res) {
+        var fc = res[0], ar = res[1], met = res[2];
+        if (!fc) {
+          var c = cacheLe("tempo");
+          if (c) { fc = c.dados.fc; ar = c.dados.ar; met = c.dados.met; }
+          else { caixa.textContent = "Sem dado de tempo agora (sem internet?). Tenta de novo já já."; return; }
+          desenhar(fc, ar, met, "Sem internet — último tempo guardado (" + horaCache(c) + ").");
+          return;
+        }
+        cacheGrava("tempo", { fc: fc, ar: ar, met: met });
+        desenhar(fc, ar, met, "");
+      });
+
+      function desenhar(fc, ar, met, aviso) {
+        caixa.innerHTML = "";
+        if (aviso) caixa.appendChild(el("div", "mini", aviso));
+        var cur = fc.current || {}, daily = fc.daily || {}, hourly = fc.hourly || {};
+
+        var cAgora = el("section", "card");
+        cAgora.appendChild(el("h2", null, "🌦️ Agora em " + centro.nome));
+        cAgora.appendChild(el("div", "big",
+          (cur.temperature_2m != null ? Math.round(cur.temperature_2m) + "°C" : "sem dado")));
+        cAgora.appendChild(el("div", null, tempoNome(cur.weather_code) +
+          (cur.apparent_temperature != null
+            ? " · sensação " + Math.round(cur.apparent_temperature) + "°C" : "")));
+        var grade = el("div", "grade"); grade.style.marginTop = "10px";
+        [["💧 Umidade", cur.relative_humidity_2m != null ? cur.relative_humidity_2m + "%" : "sem dado"],
+         ["💨 Vento", cur.wind_speed_10m != null
+            ? Math.round(cur.wind_speed_10m) + " km/h " + bussola(cur.wind_direction_10m) : "sem dado"],
+         ["🌬️ Rajadas", cur.wind_gusts_10m != null ? Math.round(cur.wind_gusts_10m) + " km/h" : "sem dado"],
+         ["🧭 Pressão", cur.pressure_msl != null ? Math.round(cur.pressure_msl) + " hPa" : "sem dado"],
+         ["☁️ Nuvens", cur.cloud_cover != null ? cur.cloud_cover + "%" : "sem dado"],
+         ["☔ Chuva agora", cur.precipitation != null ? cur.precipitation + " mm" : "sem dado"],
+         ["🌡️ Hoje", daily.temperature_2m_max
+            ? Math.round(daily.temperature_2m_min[0]) + "° a " + Math.round(daily.temperature_2m_max[0]) + "°" : "sem dado"],
+         ["☀️ UV máx hoje", daily.uv_index_max ? daily.uv_index_max[0] : "sem dado"],
+         ["🌅 Nascer do sol", daily.sunrise ? daily.sunrise[0].slice(11, 16) : "sem dado"],
+         ["🌇 Pôr do sol", daily.sunset ? daily.sunset[0].slice(11, 16) : "sem dado"]
+        ].forEach(function (par) {
+          var cel = el("div");
+          cel.appendChild(el("div", "mini", par[0]));
+          cel.appendChild(el("div", "num", String(par[1])));
+          grade.appendChild(cel);
+        });
+        cAgora.appendChild(grade);
+        var btOuvir = el("button", "amarelo", "🔊 Ouvir o tempo");
+        btOuvir.onclick = function () {
+          try {
+            var u = new SpeechSynthesisUtterance(
+              "Tempo em " + centro.nome + ": " + Math.round(cur.temperature_2m) +
+              " graus, " + tempoNome(cur.weather_code).replace(/[^\wÀ-ÿ ]/g, "") +
+              ", umidade " + cur.relative_humidity_2m + " por cento, vento " +
+              Math.round(cur.wind_speed_10m) + " quilômetros por hora.");
+            u.lang = "pt-BR";
+            speechSynthesis.cancel(); speechSynthesis.speak(u);
+          } catch (e) {}
+        };
+        cAgora.appendChild(btOuvir);
+        caixa.appendChild(cAgora);
+
+        /* Chuva na próxima hora (nowcasting estilo Breezy) */
+        var min15 = (fc.minutely_15 || {}).precipitation || [];
+        var tempos15 = (fc.minutely_15 || {}).time || [];
+        var agoraIdx = 0, agoraMs = Date.now();
+        tempos15.forEach(function (t, i) {
+          if (new Date(t).getTime() <= agoraMs) agoraIdx = i;
+        });
+        var prox = min15.slice(agoraIdx, agoraIdx + 8);
+        var cChuva = el("section", "card");
+        cChuva.appendChild(el("h2", null, "☔ Chuva nas próximas 2 horas (de 15 em 15 min)"));
+        if (prox.length) {
+          var total = prox.reduce(function (s, v) { return s + (v || 0); }, 0);
+          cChuva.appendChild(el("div", null, total <= 0.1
+            ? "Sem chuva prevista nas próximas 2 horas. ☀️"
+            : "Chuva prevista: " + total.toFixed(1).replace(".", ",") + " mm nas próximas 2 horas. Leva guarda-chuva! ☂️"));
+          cChuva.appendChild(el("div", "mini", prox.map(function (v, i) {
+            return "+" + (i * 15) + "min: " + (v || 0).toFixed(1).replace(".", ",") + "mm";
+          }).join(" · ")));
+        } else cChuva.appendChild(el("div", null, "Sem dado de chuva de curto prazo pra cá."));
+        caixa.appendChild(cChuva);
+
+        /* Hora a hora 24h: gráfico + lista */
+        var cHoras = el("section", "card");
+        cHoras.appendChild(el("h2", null, "📊 Próximas 24 horas"));
+        var canvas = document.createElement("canvas");
+        canvas.width = 900; canvas.height = 300;
+        cHoras.appendChild(canvas);
+        var hTempos = hourly.time || [], hTemp = hourly.temperature_2m || [],
+            hProb = hourly.precipitation_probability || [];
+        var hi = 0;
+        hTempos.forEach(function (t, i) { if (new Date(t).getTime() <= agoraMs) hi = i; });
+        var h24 = [];
+        for (var k = hi; k < Math.min(hi + 24, hTempos.length); k++)
+          h24.push({ hora: hTempos[k].slice(11, 16), temp: hTemp[k], prob: hProb[k] });
+        try {
+          var ctx = canvas.getContext("2d");
+          var temps = h24.map(function (x) { return x.temp; }).filter(function (v) { return v != null; });
+          var tMin = Math.min.apply(null, temps), tMax = Math.max.apply(null, temps);
+          if (tMax - tMin < 2) { tMax += 1; tMin -= 1; }
+          ctx.strokeStyle = "#7cffb2"; ctx.lineWidth = 4; ctx.beginPath();
+          h24.forEach(function (x, i) {
+            var px = 30 + i * (840 / Math.max(1, h24.length - 1));
+            var py = 250 - (x.temp - tMin) / (tMax - tMin) * 190;
+            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          });
+          ctx.stroke();
+          ctx.fillStyle = "rgba(0,176,255,.75)";
+          h24.forEach(function (x, i) {
+            var px = 30 + i * (840 / Math.max(1, h24.length - 1));
+            var alt = (x.prob || 0) / 100 * 110;
+            ctx.fillRect(px - 7, 285 - alt, 14, alt);
+          });
+          ctx.fillStyle = "#eafff2"; ctx.font = "700 22px system-ui,sans-serif";
+          ctx.fillText("🌡️ " + Math.round(tMin) + "° a " + Math.round(tMax) + "° · barras azuis = chance de chuva", 30, 34);
+        } catch (e) {}
+        var listaH = el("div", "mini", h24.map(function (x) {
+          return x.hora + " " + Math.round(x.temp) + "°" +
+            (x.prob != null ? " ☔" + x.prob + "%" : "");
+        }).join(" · "));
+        cHoras.appendChild(listaH);
+        caixa.appendChild(cHoras);
+
+        /* 16 dias */
+        var cDias = el("section", "card");
+        cDias.appendChild(el("h2", null, "📅 Previsão de até 16 dias"));
+        (daily.time || []).forEach(function (dia, i) {
+          var linha = el("div", "dia");
+          var data = new Date(dia + "T12:00:00").toLocaleDateString("pt-BR",
+            { weekday: "short", day: "numeric", month: "short" });
+          linha.appendChild(el("span", null, data + " " + tempoNome((daily.weather_code || [])[i])));
+          linha.appendChild(el("span", null,
+            Math.round(daily.temperature_2m_min[i]) + "° / " + Math.round(daily.temperature_2m_max[i]) + "°" +
+            ((daily.precipitation_probability_max || [])[i] != null
+              ? " · ☔" + daily.precipitation_probability_max[i] + "%" : "") +
+            ((daily.precipitation_sum || [])[i] ? " · " + daily.precipitation_sum[i] + "mm" : "")));
+          cDias.appendChild(linha);
+        });
+        cDias.appendChild(el("div", "mini",
+          "Quanto mais longe o dia, menos certeza — igual no Breezy Weather."));
+        caixa.appendChild(cDias);
+
+        /* Qualidade do ar / pólen */
+        var cAr = el("section", "card");
+        cAr.appendChild(el("h2", null, "🏭 Qualidade do ar e pólen"));
+        var arCur = (ar || {}).current || {};
+        if (arCur.european_aqi != null || arCur.us_aqi != null) {
+          var aqi = arCur.european_aqi != null ? arCur.european_aqi : arCur.us_aqi;
+          var nivel = aqi <= 20 ? "boa 😊" : aqi <= 40 ? "razoável 🙂" : aqi <= 60
+            ? "moderada 😐" : aqi <= 80 ? "ruim 😷" : "muito ruim 🚨";
+          cAr.appendChild(el("div", "num", "Índice do ar: " + Math.round(aqi) + " — " + nivel));
+          cAr.appendChild(el("div", null,
+            "PM2.5 " + (arCur.pm2_5 != null ? arCur.pm2_5 + " µg/m³" : "sem dado") +
+            " · PM10 " + (arCur.pm10 != null ? arCur.pm10 + " µg/m³" : "sem dado") +
+            " · Ozônio " + (arCur.ozone != null ? arCur.ozone + " µg/m³" : "sem dado")));
+          var polen = [["grama", arCur.grass_pollen], ["bétula", arCur.birch_pollen],
+                       ["ambrósia", arCur.ragweed_pollen]]
+            .filter(function (p) { return p[1] != null; });
+          cAr.appendChild(el("div", "mini", polen.length
+            ? "Pólen: " + polen.map(function (p) { return p[0] + " " + p[1]; }).join(" · ")
+            : "Pólen: sem dado pra esta região (a fonte cobre principalmente a Europa)."));
+        } else cAr.appendChild(el("div", null, "Sem dado de qualidade do ar agora."));
+        caixa.appendChild(cAr);
+
+        /* Comparação de fontes (conceito Breezy: várias fontes) */
+        var cFontes = el("section", "card");
+        cFontes.appendChild(el("h2", null, "🔀 Comparando fontes (jeito Breezy Weather)"));
+        var metAgora = null;
+        try {
+          metAgora = met.properties.timeseries[0].data.instant.details;
+        } catch (e) {}
+        cFontes.appendChild(el("div", null,
+          "Open-Meteo: " + Math.round(cur.temperature_2m) + "°C · vento " +
+          Math.round(cur.wind_speed_10m) + " km/h"));
+        cFontes.appendChild(el("div", null, metAgora
+          ? "MET Norway (Noruega): " + Math.round(metAgora.air_temperature) + "°C · vento " +
+            Math.round((metAgora.wind_speed || 0) * 3.6) + " km/h · nuvens " +
+            Math.round(metAgora.cloud_area_fraction || 0) + "%"
+          : "MET Norway: sem dado agora."));
+        cFontes.appendChild(el("div", "mini",
+          "Breezy Weather tem 50+ fontes; aqui entram as grátis sem chave que funcionam no mundo todo. " +
+          "Fontes com chave própria (AccuWeather etc.) não entram sem a tua chave."));
+        var aBreezy = el("a", "bt azul", "🌦️ Breezy Weather no GitHub (Android)");
+        aBreezy.href = "https://github.com/breezy-weather/breezy-weather";
+        aBreezy.target = "_blank"; aBreezy.rel = "noopener";
+        cFontes.appendChild(aBreezy);
+        caixa.appendChild(cFontes);
+
+        /* Alertas oficiais */
+        var cAlerta = el("section", "card");
+        cAlerta.appendChild(el("h2", null, "🚨 Alerta oficial é com INMET e Defesa Civil"));
+        cAlerta.appendChild(el("div", null,
+          "Este tempo é previsão de fonte aberta, não é alerta oficial. " +
+          "Tempestade, enchente e deslizamento: confere o órgão oficial da tua cidade/estado."));
+        [["🇧🇷 INMET", "https://portal.inmet.gov.br/"],
+         ["🛟 Defesa Civil (gov.br)", "https://www.gov.br/mdr/pt-br/assuntos/protecao-e-defesa-civil"]
+        ].forEach(function (par) {
+          var a = el("a", "bt amarelo", par[0]);
+          a.href = par[1]; a.target = "_blank"; a.rel = "noopener";
+          cAlerta.appendChild(a);
+        });
+        cAlerta.appendChild(el("div", "mini",
+          "Fontes: Open-Meteo (CC BY 4.0), MET Norway. Conceito de várias fontes/16 dias/" +
+          "chuva na próxima hora/ar/pólen inspirado no Breezy Weather (LGPL-3.0, sem código copiado)."));
+        caixa.appendChild(cAlerta);
+      }
+    }
+
+    var btMapa = el("button", null, "🗺️ Mapa");
+    btMapa.id = "mxMapaBtn";
+    btMapa.onclick = function () { abrir("mapa"); };
+    var btTempo = el("button", null, "🌦️ Tempo");
+    btTempo.id = "mxTempoBtn";
+    btTempo.onclick = function () { abrir("tempo"); };
+    function porBotoes() {
+      var alvo = document.body || document.documentElement;
+      if (!document.getElementById("mxMapaBtn")) alvo.appendChild(btMapa);
+      if (!document.getElementById("mxTempoBtn")) alvo.appendChild(btTempo);
+    }
+    porBotoes();
+    setInterval(porBotoes, 3000);
   } catch (e) {}
 })();
